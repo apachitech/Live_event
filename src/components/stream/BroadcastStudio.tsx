@@ -43,6 +43,7 @@ interface BroadcastStudioProps {
   onStartStream?: () => void;
   onEndStream?: () => void;
   onLiveKitStatusChange?: (status: string) => void;
+  onSourceChange?: (sourceType: 'WEBRTC' | 'RTMP' | 'EXTERNAL_EMBED', externalStreamUrl: string) => void;
 }
 
 type VideoFilter = 'normal' | 'vibrant' | 'cyberpunk' | 'noir';
@@ -53,6 +54,7 @@ export default function BroadcastStudio({
   isActionLoading = false,
   onStartStream,
   onEndStream,
+  onSourceChange,
 }: BroadcastStudioProps) {
   const { isToysAllowed } = useSiteConfig();
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
@@ -744,6 +746,9 @@ export default function BroadcastStudio({
   }, [sourceMode, externalUrl]);
 
   const handleSaveSource = async (mode: 'WEBRTC' | 'RTMP' | 'EXTERNAL_EMBED', url?: string) => {
+    const resolvedUrl = url !== undefined ? url : mode === 'EXTERNAL_EMBED' ? externalUrl : '';
+    setSourceMode(mode);
+    onSourceChange?.(mode, resolvedUrl);
     if (!streamId) return;
     setIsSavingSource(true);
     try {
@@ -752,7 +757,7 @@ export default function BroadcastStudio({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sourceType: mode,
-          externalStreamUrl: url || (mode === 'EXTERNAL_EMBED' ? externalUrl : null),
+          externalStreamUrl: resolvedUrl || null,
         }),
       });
       if (res.ok) {
@@ -1028,6 +1033,18 @@ export default function BroadcastStudio({
               <Radio className={`w-3 h-3 ${isLive ? 'animate-ping' : ''}`} />
               {isLive ? '🔴 ON AIR' : '⚪ READY TO BROADCAST'}
             </span>
+
+            {!isLive && (
+              <button
+                type="button"
+                onClick={onStartStream}
+                disabled={isActionLoading}
+                className="pointer-events-auto shrink-0 px-2.5 py-1 rounded-full bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-black shadow-lg transition disabled:opacity-60"
+                title="Start broadcasting so viewers see your stream in the Live Directory"
+              >
+                Preview Only — Click GO LIVE to appear in Directory
+              </button>
+            )}
 
             {/* Device & Aspect Ratio Indicator Tag */}
             <div className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[10px] text-gray-300">
@@ -1422,7 +1439,11 @@ export default function BroadcastStudio({
               <input
                 type="url"
                 value={externalUrl}
-                onChange={(e) => setExternalUrl(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setExternalUrl(val);
+                  onSourceChange?.(sourceMode, val);
+                }}
                 placeholder="e.g. https://res.cloudinary.com/demo/video/upload/sample.mp4 or https://.../stream.m3u8"
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-surfaceLight border border-surfaceBorder text-white text-xs font-mono focus:outline-none focus:border-cyan-400 transition"
               />

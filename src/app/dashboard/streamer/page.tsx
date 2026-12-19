@@ -32,9 +32,20 @@ import { TipAlertPayload } from '@/types';
 import { HapticsManager } from '@/lib/haptics/hapticsManager';
 import { useSiteConfig } from '@/context/SiteConfigContext';
 
+const ADULT_CATEGORIES = ['Gaming & Music', 'Creative Arts', 'Just Chatting', 'Interactive Shows'];
+const KIDS_CATEGORIES = ['Cartoons & Animation', 'Family Gaming', 'Learning & Crafts', 'Music & Fun'];
+const GENERAL_CATEGORIES = ['Gaming & Esports', 'Creative & Art', 'Music & Performance', 'Podcasts & Tech'];
+
 export default function StreamerStudioPage() {
   const { user } = useAuth();
-  const { isToysAllowed } = useSiteConfig();
+  const { isToysAllowed, contentRating } = useSiteConfig();
+
+  const availableCategories =
+    contentRating === 'KIDS'
+      ? KIDS_CATEGORIES
+      : contentRating === 'GENERAL'
+      ? GENERAL_CATEGORIES
+      : ADULT_CATEGORIES;
 
   useEffect(() => {
     HapticsManager.getInstance().setEnabled(!!isToysAllowed);
@@ -44,6 +55,15 @@ export default function StreamerStudioPage() {
   const [streamTitle, setStreamTitle] = useState('My Live Broadcast');
   const [category, setCategory] = useState('Gaming & Music');
   const [privateRate, setPrivateRate] = useState(60);
+  const [sourceType, setSourceType] = useState<'WEBRTC' | 'RTMP' | 'EXTERNAL_EMBED'>('WEBRTC');
+  const [externalStreamUrl, setExternalStreamUrl] = useState('');
+
+  // Keep studio category aligned with the active contentRating category list
+  useEffect(() => {
+    if (!isLive && !availableCategories.includes(category)) {
+      setCategory(availableCategories[0]);
+    }
+  }, [contentRating, isLive, availableCategories, category]);
 
   // Stop Stream Confirmation Modal
   const [showEndModal, setShowEndModal] = useState(false);
@@ -95,6 +115,8 @@ export default function StreamerStudioPage() {
           if (myStream.title) setStreamTitle(myStream.title);
           if (myStream.category) setCategory(myStream.category);
           if (myStream.privateRatePerMin) setPrivateRate(myStream.privateRatePerMin);
+          if (myStream.sourceType) setSourceType(myStream.sourceType);
+          if (myStream.externalStreamUrl) setExternalStreamUrl(myStream.externalStreamUrl);
 
           // Fetch active poll for this stream
           fetch(`/api/stream/${myStream.id}/polls`)
@@ -190,6 +212,8 @@ export default function StreamerStudioPage() {
           title: streamTitle,
           category,
           privateRatePerMin: privateRate,
+          sourceType,
+          externalStreamUrl: sourceType === 'EXTERNAL_EMBED' ? externalStreamUrl : null,
         }),
       });
 
@@ -197,6 +221,15 @@ export default function StreamerStudioPage() {
       if (res.ok) {
         setStream(data.stream);
         setIsLive(true);
+        // Guaranteed real-time broadcast relay if socket is connected
+        if (socketRef.current?.connected && data.stream?.id) {
+          socketRef.current.emit('stream_started', {
+            streamId: data.stream.id,
+            title: data.stream.title,
+            streamerName: data.stream.streamer?.displayName || user?.username || 'Streamer',
+            stream: data.stream,
+          });
+        }
       } else {
         alert(data.error || 'Failed to start stream');
       }
@@ -223,6 +256,12 @@ export default function StreamerStudioPage() {
       setIsPrivateActive(false);
       setStream((prev: any) => (prev ? { ...prev, status: 'ENDED' } : prev));
       setShowEndModal(false);
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('stream_status_changed', {
+          streamId: stream.id,
+          status: 'ENDED',
+        });
+      }
     } catch (e: any) {
       alert(e.message);
     } finally {
@@ -515,6 +554,10 @@ export default function StreamerStudioPage() {
             isActionLoading={isStarting || isEnding}
             onStartStream={handleStartStream}
             onEndStream={() => setShowEndModal(true)}
+            onSourceChange={(mode, url) => {
+              setSourceType(mode);
+              setExternalStreamUrl(url);
+            }}
           />
 
           {/* Broadcast Launch & Parameters Bar */}
@@ -539,10 +582,14 @@ export default function StreamerStudioPage() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full sm:w-44 px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder text-white text-xs font-medium focus:outline-none focus:border-brandPurple disabled:opacity-60"
                 >
-                  <option value="Gaming & Music">Gaming & Music</option>
-                  <option value="Creative Arts">Creative Arts</option>
-                  <option value="Just Chatting">Just Chatting</option>
-                  <option value="Interactive Shows">Interactive Shows</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  {!availableCategories.includes(category) && (
+                    <option value={category}>{category}</option>
+                  )}
                 </select>
               </div>
 

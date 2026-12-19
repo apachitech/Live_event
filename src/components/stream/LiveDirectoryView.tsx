@@ -84,6 +84,7 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
       if (selectedCategory !== 'All') queryParams.set('category', selectedCategory);
       if (searchQuery.trim()) queryParams.set('search', searchQuery.trim());
       queryParams.set('sort', sortBy);
+      queryParams.set('_t', String(Date.now()));
 
       const res = await fetch(`/api/stream/list?${queryParams.toString()}`, {
         cache: 'no-store',
@@ -195,9 +196,22 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
       fetchStreams(true);
     }, 30000);
 
+    const handleFocus = () => {
+      fetchStreams(true);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchStreams(true);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       if (toastTimer) clearTimeout(toastTimer);
       clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       socket.emit('leave_directory');
       socket.disconnect();
     };

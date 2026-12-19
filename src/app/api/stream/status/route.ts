@@ -31,7 +31,8 @@ export async function POST(req: Request) {
       where: { id: streamId },
       data: {
         status,
-        endedAt: status === 'ENDED' || status === 'OFFLINE' ? new Date() : undefined,
+        ...(status === 'LIVE' ? { startedAt: new Date(), endedAt: null } : {}),
+        ...(status === 'ENDED' || status === 'OFFLINE' ? { endedAt: new Date() } : {}),
       },
       include: {
         streamer: {
@@ -61,8 +62,17 @@ export async function POST(req: Request) {
       },
     });
 
-    if ((global as any).io) {
-      (global as any).io.emit('stream_status_changed', { streamId, status, stream: updated });
+    const io = (globalThis as any).io || (global as any).io;
+    if (io) {
+      io.emit('stream_status_changed', { streamId, status, stream: updated });
+      if (status === 'LIVE') {
+        io.emit('stream_started', {
+          streamId: updated.id,
+          title: updated.title,
+          streamerName: updated.streamer?.displayName || 'Streamer',
+          stream: updated,
+        });
+      }
     }
 
     return NextResponse.json({ success: true, stream: updated });

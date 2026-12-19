@@ -159,6 +159,57 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'Stream room not found' }, { status: 404 });
     }
 
+    // Set stream room LIVE action
+    if (action === 'SET_LIVE') {
+      const updated = await prisma.stream.update({
+        where: { id: streamId },
+        data: {
+          status: 'LIVE',
+          isPrivate: false,
+          startedAt: new Date(),
+          endedAt: null,
+        },
+        include: {
+          streamer: {
+            include: {
+              user: {
+                select: { id: true, avatarUrl: true, username: true },
+              },
+            },
+          },
+          tipGoals: {
+            where: { active: true },
+            take: 1,
+          },
+        },
+      });
+
+      const io = (globalThis as any).io || (global as any).io;
+      if (io) {
+        io.emit('stream_status_changed', { streamId, status: 'LIVE', stream: updated });
+        io.emit('stream_started', {
+          streamId: updated.id,
+          title: updated.title,
+          streamerName: updated.streamer?.displayName || 'Streamer',
+          stream: updated,
+        });
+      }
+
+      await logChangeData({
+        actorUserId: session.userId,
+        action: 'ADMIN_ACTIVATE_STREAM_ROOM',
+        entityType: 'Stream',
+        entityId: streamId,
+        payload: { title: stream.title, roomName: stream.roomName },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Stream room "${stream.title}" is now LIVE and visible in the directory.`,
+        stream: updated,
+      });
+    }
+
     // Force-terminate live stream action
     if (action === 'TERMINATE_LIVE') {
       const updated = await prisma.stream.update({

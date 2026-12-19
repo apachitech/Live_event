@@ -180,6 +180,34 @@ export default function AdminRoomsPage() {
     }
   };
 
+  const handleSetRoomLive = async (stream: any) => {
+    setActionLoading(true);
+    setNotice(null);
+
+    try {
+      const res = await fetch('/api/admin/rooms', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          streamId: stream.id,
+          action: 'SET_LIVE',
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setNotice({ type: 'success', text: data.message });
+        await fetchRooms();
+      } else {
+        setNotice({ type: 'error', text: data.error || 'Failed to activate room' });
+      }
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err.message });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleTerminateStream = async () => {
     if (!selectedStream) return;
     setActionLoading(true);
@@ -444,6 +472,19 @@ export default function AdminRoomsPage() {
                       </td>
                       <td className="py-3 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {/* Go Live button if offline/ended */}
+                          {!(isLive || isPrivate) && (
+                            <button
+                              onClick={() => handleSetRoomLive(s)}
+                              disabled={actionLoading}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/40 text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
+                              title="Activate room so it appears on the Live Directory"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Go Live</span>
+                            </button>
+                          )}
+
                           {/* Force Terminate button if active */}
                           {(isLive || isPrivate) && (
                             <button

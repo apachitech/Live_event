@@ -34,13 +34,13 @@ export async function GET(req: Request) {
     } else if (sort === 'tokens') {
       orderBy = { totalTokensEarned: 'desc' };
     } else if (sort === 'recent') {
-      orderBy = { startedAt: 'desc' };
+      orderBy = { createdAt: 'desc' };
     } else {
-      // 'trending' / default: newest active streams appear immediately at the top
-      orderBy = [{ startedAt: 'desc' }, { viewerCount: 'desc' }];
+      // 'trending' / default: use non-nullable createdAt in DB query to avoid PostgreSQL NULLS FIRST on startedAt
+      orderBy = [{ createdAt: 'desc' }, { viewerCount: 'desc' }];
     }
 
-    const streams = await prisma.stream.findMany({
+    let streams = await prisma.stream.findMany({
       where: whereClause,
       include: {
         streamer: {
@@ -59,7 +59,25 @@ export async function GET(req: Request) {
       take: 50,
     });
 
-    return NextResponse.json({ success: true, streams });
+    // For 'trending' and 'recent', sort newest startedAt (falling back to createdAt) first
+    if (sort === 'trending' || sort === 'recent') {
+      streams = streams.sort((a, b) => {
+        const aTime = new Date(a.startedAt || a.createdAt).getTime();
+        const bTime = new Date(b.startedAt || b.createdAt).getTime();
+        return bTime - aTime;
+      });
+    }
+
+    return NextResponse.json(
+      { success: true, streams },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

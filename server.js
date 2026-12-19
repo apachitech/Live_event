@@ -162,6 +162,7 @@ const io = new Server(server, {
 
   // Make io instance available globally so Next.js API routes can emit alerts if needed
   global.io = io;
+  globalThis.io = io;
 
   io.on('connection', (socket) => {
     let currentRoom = null;
@@ -189,6 +190,19 @@ const io = new Server(server, {
 
     socket.on('leave_directory', () => {
       socket.leave('directory');
+    });
+
+    // Fallback relay for stream lifecycle events emitted from clients
+    socket.on('stream_started', (payload) => {
+      if (payload?.streamId) {
+        io.emit('stream_started', payload);
+      }
+    });
+
+    socket.on('stream_status_changed', (payload) => {
+      if (payload?.streamId) {
+        io.emit('stream_status_changed', payload);
+      }
     });
 
     socket.on('join_room', ({ streamId, user, countViewer = true } = {}) => {

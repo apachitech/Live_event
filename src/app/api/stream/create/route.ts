@@ -13,7 +13,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Please sign in to broadcast live.' }, { status: 401 });
     }
 
-    const { title, category, privateRatePerMin } = await req.json();
+    const { title, category, privateRatePerMin, sourceType, externalStreamUrl } = await req.json();
 
     // Ensure streamer profile exists (auto-create if missing for admin or user)
     let streamer = await prisma.streamerProfile.findUnique({
@@ -75,6 +75,8 @@ export async function POST(req: Request) {
         roomName: roomDetails?.roomName || uniqueRoomName,
         playbackUrl: roomDetails?.playbackUrl,
         privateRatePerMin: privateRatePerMin ? parseInt(privateRatePerMin, 10) : 60,
+        sourceType: sourceType || 'WEBRTC',
+        externalStreamUrl: externalStreamUrl ? String(externalStreamUrl).trim() : null,
       },
     });
 
@@ -122,14 +124,15 @@ export async function POST(req: Request) {
     });
 
     // Notify connected socket clients that old streams ended and the new stream started
-    if ((global as any).io) {
+    const io = (globalThis as any).io || (global as any).io;
+    if (io) {
       for (const oldStream of previousActive) {
-        (global as any).io.emit('stream_status_changed', {
+        io.emit('stream_status_changed', {
           streamId: oldStream.id,
           status: 'ENDED',
         });
       }
-      (global as any).io.emit('stream_started', {
+      io.emit('stream_started', {
         streamId: stream.id,
         title: stream.title,
         streamerName: streamer.displayName,
