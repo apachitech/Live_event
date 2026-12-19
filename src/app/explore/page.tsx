@@ -90,9 +90,6 @@ const GENERAL_CATEGORIES = [
   'Fitness & Sports',
 ];
 
-const RELIABLE_FALLBACK_URL = 'https://vjs.zencdn.net/v/oceans.mp4';
-const RELIABLE_HLS_URL = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
-
 interface SlidePlayerProps {
   stream: ExploreStream;
   isActive: boolean;
@@ -135,16 +132,16 @@ function ExploreSlidePlayer({
   // Dynamic source type state (synced with real-time socket events)
   const [effectiveSourceType, setEffectiveSourceType] = useState(stream.sourceType || 'WEBRTC');
 
-  // Compute clean initial media source with verified fallback
-  const computeInitialSrc = useCallback(() => {
+  // Compute real media source only (no stock fallback video for live WebRTC streams)
+  const computeInitialSrc = useCallback((): string | null => {
     const raw = stream.externalStreamUrl || stream.recordingUrl;
     if (raw && !raw.includes('sample.mp4')) {
       return raw;
     }
-    return stream.category === 'Gaming & Music' ? RELIABLE_HLS_URL : RELIABLE_FALLBACK_URL;
-  }, [stream.externalStreamUrl, stream.recordingUrl, stream.category]);
+    return null;
+  }, [stream.externalStreamUrl, stream.recordingUrl]);
 
-  const [currentSrc, setCurrentSrc] = useState(computeInitialSrc);
+  const [currentSrc, setCurrentSrc] = useState<string | null>(computeInitialSrc);
 
   // Real-time stream source synchronization
   useEffect(() => {
@@ -156,7 +153,7 @@ function ExploreSlidePlayer({
     stream.streamer?.user?.avatarUrl ||
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80';
 
-  const isHls = currentSrc.includes('.m3u8');
+  const isHls = Boolean(currentSrc && currentSrc.includes('.m3u8'));
 
   // Attempt playback and monitor browser autoplay policy
   const triggerPlay = useCallback(() => {
@@ -179,12 +176,9 @@ function ExploreSlidePlayer({
     }
   }, [isActive, isMuted]);
 
-  // Handle direct stream error by switching to reliable backup
+  // Log direct stream error without replacing a live broadcast with fake stock video
   const handleMediaError = () => {
-    if (currentSrc !== RELIABLE_FALLBACK_URL) {
-      console.warn('Explore feed stream source error. Falling back to reliable media:', currentSrc);
-      setCurrentSrc(RELIABLE_FALLBACK_URL);
-    }
+    console.warn('Explore feed stream source error:', currentSrc);
   };
 
   // 1. Unified Socket & WebRTC Pre-connect Engine (Warms up active & adjacent slides instantly)
@@ -400,10 +394,10 @@ function ExploreSlidePlayer({
     };
   }, [shouldConnect, stream.id, effectiveSourceType, isActive, isMuted]);
 
-  // 2. Direct HLS or MP4 Media Playback Engine (Pre-buffers when shouldConnect is true)
+  // 2. Direct HLS or MP4 Media Playback Engine (only when stream has a real URL)
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || hasRemoteWebRtcTrack || !shouldConnect) return;
+    if (!video || !currentSrc || hasRemoteWebRtcTrack || !shouldConnect) return;
 
     if (isHls && Hls.isSupported()) {
       if (hlsRef.current) {

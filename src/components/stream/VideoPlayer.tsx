@@ -175,11 +175,8 @@ export default function VideoPlayer({
     if (externalStreamUrl !== undefined) setCurrentExternalUrl(externalStreamUrl);
   }, [sourceType, externalStreamUrl]);
 
-  // Resolved video URL for direct ingest / fallback playback
-  const resolvedVideoUrl =
-    currentExternalUrl ||
-    externalStreamUrl ||
-    'https://vjs.zencdn.net/v/oceans.mp4';
+  // Resolved video URL for real external/HLS stream playback (no stock fallback video)
+  const resolvedVideoUrl = currentExternalUrl || externalStreamUrl || null;
 
   // Unified Stream Playback Engine (LiveKit WebRTC + HLS + MP4 Direct Ingest Fallback)
   useEffect(() => {
@@ -243,9 +240,13 @@ export default function VideoPlayer({
       }
     };
 
-    // Always start direct media playback immediately so the broadcast opens instantly on all devices.
-    // When live broadcaster camera frames connect via WebRTC, pc.ontrack seamlessly takes over the video surface.
-    playDirectMedia(resolvedVideoUrl);
+    // Only play direct media when a real external/HLS stream URL is configured.
+    // Otherwise wait for live broadcaster frames via WebRTC or LiveKit.
+    if (resolvedVideoUrl) {
+      playDirectMedia(resolvedVideoUrl);
+    } else {
+      setHasRemoteVideo(false);
+    }
 
     // Concurrently attempt LiveKit cloud connection for WebRTC if configured
     if (currentSourceType === 'WEBRTC') {

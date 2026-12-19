@@ -128,100 +128,17 @@ async function seed() {
     },
   });
 
-  // 5. Active Live Streams
-  if (streamer.streamerProfile) {
-    const existingStream = await prisma.stream.findFirst({
-      where: { streamerId: streamer.streamerProfile.id },
-    });
-
-    if (existingStream) {
-      await prisma.stream.update({
-        where: { id: existingStream.id },
-        data: {
-          status: 'LIVE',
-          title: '🔥 Friday Cyber Night - Chill Beats & Ranked Matches',
-          externalStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-          viewerCount: 42,
-        },
-      });
-    } else {
-      const stream = await prisma.stream.create({
-        data: {
-          streamerId: streamer.streamerProfile.id,
-          title: '🔥 Friday Cyber Night - Chill Beats & Ranked Matches',
-          category: 'Gaming & Music',
-          status: 'LIVE',
-          roomName: `room_${streamer.streamerProfile.id}`,
-          viewerCount: 42,
-          totalTokensEarned: 840,
-          startedAt: new Date(),
-          privateRatePerMin: 75,
-          externalStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-        },
-      });
-
-      await prisma.tipGoal.create({
-        data: {
-          streamId: stream.id,
-          label: 'Community Goal: New Studio Microphone',
-          targetAmount: 1000,
-          currentAmount: 430,
-          active: true,
-        },
-      });
-
-      // Sample chat messages
-      await prisma.chatMessage.createMany({
-        data: [
-          { streamId: stream.id, userId: viewer.id, body: 'Hey everyone! Hyped for the stream!' },
-          { streamId: stream.id, userId: admin.id, body: 'Welcome to the platform broadcast room!' },
-        ],
-      });
-    }
-  }
-
-  if (streamer2.streamerProfile) {
-    const existingStream2 = await prisma.stream.findFirst({
-      where: { streamerId: streamer2.streamerProfile.id },
-    });
-
-    if (existingStream2) {
-      await prisma.stream.update({
-        where: { id: existingStream2.id },
-        data: {
-          status: 'LIVE',
-          title: '🎨 Digital Art Workshop: Sci-Fi Character Concept',
-          externalStreamUrl: 'https://vjs.zencdn.net/v/oceans.mp4',
-          viewerCount: 24,
-        },
-      });
-    } else {
-      const stream2 = await prisma.stream.create({
-        data: {
-          streamerId: streamer2.streamerProfile.id,
-          title: '🎨 Digital Art Workshop: Sci-Fi Character Concept',
-          category: 'Creative Arts',
-          status: 'LIVE',
-          roomName: `room_${streamer2.streamerProfile.id}`,
-          viewerCount: 24,
-          totalTokensEarned: 320,
-          startedAt: new Date(),
-          privateRatePerMin: 60,
-          externalStreamUrl: 'https://vjs.zencdn.net/v/oceans.mp4',
-        },
-      });
-
-      await prisma.tipGoal.create({
-        data: {
-          streamId: stream2.id,
-          label: 'Unlock 4K Art Wallpaper Pack',
-          targetAmount: 600,
-          currentAmount: 320,
-          active: true,
-        },
-      });
-    }
-  }
+  // 5. Remove any legacy demo/mock streams so only real live broadcasts appear in the directory
+  await prisma.stream.deleteMany({
+    where: {
+      OR: [
+        { title: '🔥 Friday Cyber Night - Chill Beats & Ranked Matches' },
+        { title: '🎨 Digital Art Workshop: Sci-Fi Character Concept' },
+        { externalStreamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' },
+        { externalStreamUrl: 'https://vjs.zencdn.net/v/oceans.mp4' },
+      ],
+    },
+  });
 
   // 6. Platform Settings
   await prisma.platformSetting.upsert({

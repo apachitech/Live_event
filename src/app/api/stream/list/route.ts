@@ -59,6 +59,21 @@ export async function GET(req: Request) {
       take: 50,
     });
 
+    // Defensive filter: never expose legacy demo/mock streams on the Live Directory
+    const DEMO_TITLES = new Set([
+      '🔥 Friday Cyber Night - Chill Beats & Ranked Matches',
+      '🎨 Digital Art Workshop: Sci-Fi Character Concept',
+    ]);
+    const DEMO_URLS = new Set([
+      'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+      'https://vjs.zencdn.net/v/oceans.mp4',
+    ]);
+    streams = streams.filter((s) => {
+      if (DEMO_TITLES.has(s.title)) return false;
+      if (s.externalStreamUrl && DEMO_URLS.has(s.externalStreamUrl)) return false;
+      return true;
+    });
+
     // For 'trending' and 'recent', sort newest startedAt (falling back to createdAt) first
     if (sort === 'trending' || sort === 'recent') {
       streams = streams.sort((a, b) => {
