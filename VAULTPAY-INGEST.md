@@ -1,4 +1,4 @@
-# VaultPay Ingest & Virtual Card Integration Guide (`VAULTPAY-INGEST.md`)
+|# VaultPay Ingest & Virtual Card Integration Guide (`VAULTPAY-INGEST.md`)
 
 This guide provides a complete reference for connecting, configuring, and operating the **VaultPay Payment Gateway** and **Virtual Card Ingest System** for the Live Streaming Platform, covering both **Local Development** and **Live Production Deployments**.
 
