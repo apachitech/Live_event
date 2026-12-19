@@ -10,31 +10,37 @@ export async function GET(req: Request) {
     const search = searchParams.get('search');
     const sort = searchParams.get('sort') || 'trending';
 
+    const isPostgres = (process.env.DATABASE_URL || '').trim().startsWith('postgres');
+    const insensitiveMode = isPostgres ? { mode: 'insensitive' as const } : {};
+
     const whereClause: any = {
       status: { in: ['LIVE', 'PRIVATE', 'live', 'private'] },
     };
 
     if (category && category !== 'All') {
-      whereClause.category = { contains: category, mode: 'insensitive' };
+      whereClause.category = { contains: category, ...insensitiveMode };
     }
 
     if (search) {
       whereClause.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { streamer: { displayName: { contains: search, mode: 'insensitive' } } },
+        { title: { contains: search, ...insensitiveMode } },
+        { streamer: { displayName: { contains: search, ...insensitiveMode } } },
       ];
     }
 
-    const orderBy: any = {};
-    if (sort === 'trending' || sort === 'viewers') {
-      orderBy.viewerCount = 'desc';
+    let orderBy: any;
+    if (sort === 'viewers') {
+      orderBy = { viewerCount: 'desc' };
     } else if (sort === 'tokens') {
-      orderBy.totalTokensEarned = 'desc';
+      orderBy = { totalTokensEarned: 'desc' };
+    } else if (sort === 'recent') {
+      orderBy = { startedAt: 'desc' };
     } else {
-      orderBy.startedAt = 'desc';
+      // 'trending' / default: newest active streams appear immediately at the top
+      orderBy = [{ startedAt: 'desc' }, { viewerCount: 'desc' }];
     }
 
-    let streams = await prisma.stream.findMany({
+    const streams = await prisma.stream.findMany({
       where: whereClause,
       include: {
         streamer: {
@@ -52,44 +58,6 @@ export async function GET(req: Request) {
       orderBy,
       take: 50,
     });
-
-    // If no streams currently match (e.g. all streams previously ended),
-    // auto-activate available streams so the platform always opens with rich live content on all devices
-    if (streams.length === 0) {
-      const count = await prisma.stream.count();
-      if (count > 0) {
-        await prisma.stream.updateMany({
-          data: { status: 'LIVE' },
-        });
-        streams = (await prisma.stream.findMany({
-          where: {
-            status: { in: ['LIVE', 'PRIVATE', 'live', 'private'] },
-            ...(category && category !== 'All' ? { category: { contains: category } } : {}),
-            ...(search ? {
-              OR: [
-                { title: { contains: search } },
-                { streamer: { displayName: { contains: search } } },
-              ],
-            } : {}),
-          } as any,
-          include: {
-            streamer: {
-              include: {
-                user: {
-                  select: { id: true, avatarUrl: true, username: true },
-                },
-              },
-            },
-            tipGoals: {
-              where: { active: true },
-              take: 1,
-            },
-          },
-          orderBy,
-          take: 50,
-        })) as any;
-      }
-    }
 
     return NextResponse.json({ success: true, streams });
   } catch (err: any) {

@@ -54,12 +54,14 @@ export async function POST(req: Request, { params }: { params: { streamId: strin
       timestamp: new Date().toISOString(),
     });
 
-    // Broadcast tip alert to room via global Socket.IO server if available
+    // Broadcast tip alert to room and directory via global Socket.IO server if available
+    const numericAmount = parseInt(tokenAmount, 10);
     const tipAlertPayload = {
       id: result.transaction.id,
       streamId: stream.id,
       senderUsername: session.username,
-      amount: tokenAmount,
+      amount: numericAmount,
+      tokenAmount: numericAmount,
       message,
       menuItemLabel,
       createdAt: new Date().toISOString(),
@@ -67,13 +69,15 @@ export async function POST(req: Request, { params }: { params: { streamId: strin
 
     if ((global as any).io) {
       (global as any).io.to(`stream:${stream.id}`).emit('tip_alert', tipAlertPayload);
+      (global as any).io.to('directory').emit('tip_alert', tipAlertPayload);
 
-      // Also broadcast updated goal
+      // Also broadcast updated goal to room and directory
       const updatedGoals = await prisma.tipGoal.findMany({
         where: { streamId: stream.id, active: true },
       });
       if (updatedGoals.length > 0) {
         (global as any).io.to(`stream:${stream.id}`).emit('goal_updated', updatedGoals[0]);
+        (global as any).io.to('directory').emit('goal_updated', updatedGoals[0]);
       }
     }
 

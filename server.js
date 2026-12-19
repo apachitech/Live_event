@@ -52,8 +52,54 @@ function getPrisma() {
   return prismaClient;
 }
 
-// In-memory room viewer count tracker
-const roomViewers = new Map();
+// In-memory room viewer presence tracker: streamId -> Set<socket.id>
+const roomViewerSockets = new Map();
+// In-memory latest pinned announcement per room: streamId -> string | null
+const roomPinnedAnnouncements = new Map();
+
+function addViewerSocket(streamId, socketId) {
+  if (!roomViewerSockets.has(streamId)) {
+    roomViewerSockets.set(streamId, new Set());
+  }
+  roomViewerSockets.get(streamId).add(socketId);
+  return roomViewerSockets.get(streamId).size;
+}
+
+function removeViewerSocket(streamId, socketId) {
+  const set = roomViewerSockets.get(streamId);
+  if (!set) return 0;
+  set.delete(socketId);
+  const count = set.size;
+  if (count === 0) {
+    roomViewerSockets.delete(streamId);
+  }
+  return count;
+}
+
+function persistViewerCount(streamId, count) {
+  const db = getPrisma();
+  if (!db || !streamId) return;
+  db.stream.update({
+    where: { id: streamId },
+    data: { viewerCount: count },
+  }).catch(() => {});
+}
+
+function isCountedViewerUser(user, countViewer) {
+  if (countViewer === false) return false;
+  if (!user) return true;
+  if (user.role === 'STREAMER') return false;
+  const uid = String(user.id || user.userId || '');
+  if (
+    uid.startsWith('broadcaster_') ||
+    uid.startsWith('viewer_player') ||
+    uid.startsWith('chat_') ||
+    uid.startsWith('webrtc_')
+  ) {
+    return false;
+  }
+  return true;
+}
 // Rate limit tracker: userId -> [timestamp1, timestamp2, ...]
 const userRateLimits = new Map();
 
@@ -119,26 +165,65 @@ const io = new Server(server, {
 
   io.on('connection', (socket) => {
     let currentRoom = null;
-    let currentUser = null;
+    let currentStreamId = null;
+    let isCountedInRoom = false;
 
-    socket.on('join_room', ({ streamId, user }) => {
-      currentRoom = `stream:${streamId}`;
-      currentUser = user;
-      socket.join(currentRoom);
+    const leaveCurrentRoom = () => {
+      if (currentRoom && currentStreamId) {
+        socket.leave(currentRoom);
+        if (isCountedInRoom) {
+          const count = removeViewerSocket(currentStreamId, socket.id);
+          io.to(currentRoom).emit('viewer_count_update', { streamId: currentStreamId, count });
+          io.to('directory').emit('viewer_count_update', { streamId: currentStreamId, count });
+          persistViewerCount(currentStreamId, count);
+        }
+        currentRoom = null;
+        currentStreamId = null;
+        isCountedInRoom = false;
+      }
+    };
 
-      const count = (roomViewers.get(streamId) || 0) + 1;
-      roomViewers.set(streamId, count);
-
-      io.to(currentRoom).emit('viewer_count_update', { streamId, count });
+    socket.on('join_directory', () => {
+      socket.join('directory');
     });
 
-    socket.on('leave_room', ({ streamId }) => {
-      if (currentRoom) {
-        socket.leave(currentRoom);
-        const count = Math.max(0, (roomViewers.get(streamId) || 1) - 1);
-        roomViewers.set(streamId, count);
+    socket.on('leave_directory', () => {
+      socket.leave('directory');
+    });
+
+    socket.on('join_room', ({ streamId, user, countViewer = true } = {}) => {
+      if (!streamId) return;
+
+      // If switching rooms, clean up the previous room first
+      if (currentStreamId && currentStreamId !== streamId) {
+        leaveCurrentRoom();
+      }
+
+      currentStreamId = streamId;
+      currentRoom = `stream:${streamId}`;
+      socket.join(currentRoom);
+
+      const shouldCount = isCountedViewerUser(user, countViewer);
+      if (shouldCount) {
+        isCountedInRoom = true;
+        const count = addViewerSocket(streamId, socket.id);
         io.to(currentRoom).emit('viewer_count_update', { streamId, count });
-        currentRoom = null;
+        io.to('directory').emit('viewer_count_update', { streamId, count });
+        persistViewerCount(streamId, count);
+      }
+
+      // Immediately sync active pinned announcement to newly joined viewer
+      if (roomPinnedAnnouncements.has(streamId)) {
+        const pinned = roomPinnedAnnouncements.get(streamId);
+        if (pinned) {
+          socket.emit('pinned_announcement', pinned);
+        }
+      }
+    });
+
+    socket.on('leave_room', ({ streamId } = {}) => {
+      if (!streamId || streamId === currentStreamId) {
+        leaveCurrentRoom();
       }
     });
 
@@ -227,23 +312,25 @@ const io = new Server(server, {
       }
     });
 
-    // Real-time Poll events
+    // Real-time Poll events (unified onto poll_updated)
     socket.on('poll_created', (data) => {
-      const { streamId } = data;
-      if (streamId) {
-        io.to(`stream:${streamId}`).emit('poll_created', data);
+      const streamId = data?.streamId || data?.poll?.streamId;
+      const pollPayload = data?.poll || data;
+      if (streamId && pollPayload) {
+        io.to(`stream:${streamId}`).emit('poll_updated', pollPayload);
       }
     });
 
     socket.on('poll_voted', (data) => {
-      const { streamId } = data;
-      if (streamId) {
-        io.to(`stream:${streamId}`).emit('poll_voted', data);
+      const streamId = data?.streamId || data?.poll?.streamId;
+      const pollPayload = data?.poll || data;
+      if (streamId && pollPayload) {
+        io.to(`stream:${streamId}`).emit('poll_updated', pollPayload);
       }
     });
 
     socket.on('poll_closed', (data) => {
-      const { streamId } = data;
+      const { streamId } = data || {};
       if (streamId) {
         io.to(`stream:${streamId}`).emit('poll_closed', data);
       }
@@ -251,9 +338,10 @@ const io = new Server(server, {
 
     // Pinned chat announcement from streamer
     socket.on('pinned_announcement', async (data) => {
-      const { streamId, announcement, userId } = data;
+      const { streamId, announcement, userId } = data || {};
       if (streamId) {
-        io.to(`stream:${streamId}`).emit('pinned_announcement', announcement);
+        roomPinnedAnnouncements.set(streamId, announcement || null);
+        io.to(`stream:${streamId}`).emit('pinned_announcement', announcement || null);
         try {
           const db = getPrisma();
           if (db) {
@@ -331,12 +419,7 @@ const io = new Server(server, {
     });
 
     socket.on('disconnect', () => {
-      if (currentRoom) {
-        const streamId = currentRoom.replace('stream:', '');
-        const count = Math.max(0, (roomViewers.get(streamId) || 1) - 1);
-        roomViewers.set(streamId, count);
-        io.to(currentRoom).emit('viewer_count_update', { streamId, count });
-      }
+      leaveCurrentRoom();
     });
   });
 

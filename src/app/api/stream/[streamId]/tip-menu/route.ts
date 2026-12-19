@@ -45,7 +45,18 @@ export async function POST(req: Request, { params }: { params: { streamId: strin
       },
     });
 
-    return NextResponse.json({ success: true, item });
+    // Broadcast updated active tip menu items to viewers in the room
+    const activeItems = await prisma.tipMenuItem.findMany({
+      where: { streamerId: stream.streamer.id, active: true },
+    });
+    if ((global as any).io) {
+      (global as any).io.to(`stream:${streamId}`).emit('tip_menu_updated', {
+        streamId,
+        items: activeItems,
+      });
+    }
+
+    return NextResponse.json({ success: true, item, items: activeItems });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

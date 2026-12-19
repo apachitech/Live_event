@@ -573,13 +573,19 @@ export default function BroadcastStudio({
       ],
     };
 
-    socket.emit('join_room', {
-      streamId,
-      user: { id: `broadcaster_${streamId}`, username: 'Broadcaster', role: 'STREAMER' },
-    });
+    const announceBroadcaster = () => {
+      socket.emit('join_room', {
+        streamId,
+        countViewer: false,
+        user: { id: `broadcaster_${streamId}`, username: 'Broadcaster', role: 'STREAMER' },
+      });
+      socket.emit('webrtc_broadcaster_ready', { streamId });
+    };
 
-    // Announce broadcaster live camera availability initially and periodically for new viewers
-    socket.emit('webrtc_broadcaster_ready', { streamId });
+    if (socket.connected) announceBroadcaster();
+    socket.on('connect', announceBroadcaster);
+
+    // Periodically re-announce availability for newly joined viewers
     const readyInterval = setInterval(() => {
       socket.emit('webrtc_broadcaster_ready', { streamId });
     }, 8000);

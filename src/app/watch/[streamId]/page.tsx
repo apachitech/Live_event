@@ -42,6 +42,7 @@ export default function WatchPage() {
   // Private show state
   const [isPrivateActive, setIsPrivateActive] = useState(false);
   const [isC2cEnabled, setIsC2cEnabled] = useState(true);
+  const [streamEnded, setStreamEnded] = useState(false);
 
   const fetchActivePoll = () => {
     if (!streamId) return;
@@ -65,6 +66,7 @@ export default function WatchPage() {
           setStream(data.stream);
           setViewerCount(data.stream.viewerCount || 1);
           setIsPrivateActive(data.stream.isPrivate || data.stream.status === 'PRIVATE');
+          setStreamEnded(data.stream.status === 'ENDED' || data.stream.status === 'OFFLINE');
           if (data.stream.tipGoals?.length > 0) {
             setTipGoal(data.stream.tipGoals[0]);
           }
@@ -80,14 +82,51 @@ export default function WatchPage() {
     // Connect socket for real-time room alerts & presence
     const socket: Socket = io();
 
-    socket.emit('join_room', {
-      streamId,
-      user: user ? { id: user.id, username: user.username, role: user.role } : { id: 'guest', username: 'Guest' },
-    });
+    const joinWatchRoom = () => {
+      socket.emit('join_room', {
+        streamId,
+        countViewer: true,
+        user: user ? { id: user.id, username: user.username, role: user.role } : { id: 'guest', username: 'Guest' },
+      });
+    };
 
-    socket.on('tip_alert', (payload: TipAlertPayload) => {
+    if (socket.connected) joinWatchRoom();
+    socket.on('connect', joinWatchRoom);
+
+    const handlePollUpdate = (payload: any) => {
+      const pollData: PollData | null = payload?.poll || payload;
+      if (!pollData || !pollData.id) return;
+      setActivePoll((prev) => ({
+        ...pollData,
+        userVotedOptionId: prev?.id === pollData.id ? prev.userVotedOptionId : pollData.userVotedOptionId,
+      }));
+    };
+
+    socket.on('tip_alert', (payload: any) => {
       setActiveAlert(payload);
       setLeaderboardRefresh((prev) => prev + 1);
+      const added = Number(payload?.amount ?? payload?.tokenAmount ?? 0);
+      if (added > 0) {
+        setStream((prev: any) =>
+          prev ? { ...prev, totalTokensEarned: (prev.totalTokensEarned || 0) + added } : prev
+        );
+      }
+    });
+
+    socket.on('tip_menu_updated', (payload: any) => {
+      if (payload?.streamId === streamId && Array.isArray(payload.items)) {
+        setStream((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                streamer: {
+                  ...prev.streamer,
+                  tipMenus: payload.items,
+                },
+              }
+            : prev
+        );
+      }
     });
 
     socket.on('goal_updated', (goal: TipGoalPayload) => {
@@ -98,16 +137,26 @@ export default function WatchPage() {
       setViewerCount(count);
     });
 
-    socket.on('poll_created', (poll: PollData) => {
-      setActivePoll(poll);
-    });
-
-    socket.on('poll_voted', (poll: PollData) => {
-      setActivePoll(poll);
-    });
+    socket.on('poll_updated', handlePollUpdate);
+    socket.on('poll_created', handlePollUpdate);
+    socket.on('poll_voted', handlePollUpdate);
 
     socket.on('poll_closed', () => {
       setActivePoll(null);
+    });
+
+    socket.on('stream_status_changed', (payload: any) => {
+      if (payload?.streamId !== streamId) return;
+      if (payload.status === 'ENDED' || payload.status === 'OFFLINE') {
+        setStreamEnded(true);
+        setIsPrivateActive(false);
+      } else if (payload.status === 'LIVE') {
+        setStreamEnded(false);
+        setIsPrivateActive(false);
+      } else if (payload.status === 'PRIVATE') {
+        setStreamEnded(false);
+        setIsPrivateActive(true);
+      }
     });
 
     socket.on('private_show_response', (res: any) => {
@@ -127,7 +176,7 @@ export default function WatchPage() {
       socket.emit('leave_room', { streamId });
       socket.disconnect();
     };
-  }, [streamId, user]);
+  }, [streamId, user?.id]);
 
   const handleReportStream = async () => {
     const reason = prompt('Please specify why you are reporting this stream:');
@@ -183,6 +232,27 @@ export default function WatchPage() {
 
   return (
     <div className="max-w-[1700px] mx-auto px-4 sm:px-6 py-6">
+      {/* Broadcast Ended Real-Time Banner */}
+      {streamEnded && (
+        <div className="mb-4 p-4 rounded-2xl bg-red-950/70 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Radio className="w-5 h-5 text-red-400 shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-white">Broadcast Has Ended</p>
+              <p className="text-xs text-gray-300">
+                {stream.streamer.displayName} has ended this live stream. Chat history remains visible below.
+              </p>
+            </div>
+          </div>
+          <a
+            href="/"
+            className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-bold text-white text-center shrink-0"
+          >
+            Browse Live Streams
+          </a>
+        </div>
+      )}
+
       {/* Active Private Show Banner */}
       {isPrivateActive && (
         <div className="mb-4">

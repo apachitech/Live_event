@@ -210,10 +210,19 @@ function ExploreSlidePlayer({
       ],
     };
 
-    socket.emit('join_room', {
-      streamId: stream.id,
-      user: { id: `explore_viewer_${Math.random().toString(36).substring(2, 7)}`, username: 'ExploreViewer', role: 'VIEWER' },
-    });
+    const joinExploreRoom = () => {
+      socket.emit('join_room', {
+        streamId: stream.id,
+        countViewer: false,
+        user: { id: `explore_viewer_${Math.random().toString(36).substring(2, 7)}`, username: 'ExploreViewer', role: 'VIEWER' },
+      });
+      if (effectiveSourceType === 'WEBRTC' || effectiveSourceType === 'RTMP') {
+        socket.emit('webrtc_viewer_join', { streamId: stream.id });
+      }
+    };
+
+    if (socket.connected) joinExploreRoom();
+    socket.on('connect', joinExploreRoom);
 
     // Handle live stream source updates in the same socket session
     socket.on('stream_source_changed', (payload: any) => {
@@ -231,8 +240,6 @@ function ExploreSlidePlayer({
     if (effectiveSourceType === 'WEBRTC' || effectiveSourceType === 'RTMP') {
       let pendingExploreCandidates: RTCIceCandidateInit[] = [];
       let isExploreTrackReceiving = false;
-
-      socket.emit('webrtc_viewer_join', { streamId: stream.id });
 
       socket.on('webrtc_broadcaster_available', () => {
         if (
@@ -876,13 +883,13 @@ export default function MobileExploreFeed() {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // Fetch streams list and active ads
-  const fetchStreams = useCallback(async () => {
-    setLoading(true);
+  const fetchStreams = useCallback(async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
     const query = selectedCategory !== 'All' ? `?category=${encodeURIComponent(selectedCategory)}` : '';
     try {
       const [streamsRes, adsRes] = await Promise.all([
-        fetch(`/api/stream/list${query}`),
-        fetch('/api/ads/public?placement=FEED'),
+        fetch(`/api/stream/list${query}`, { cache: 'no-store' }),
+        fetch('/api/ads/public?placement=FEED', { cache: 'no-store' }),
       ]);
       const streamsData = await streamsRes.json();
       const adsData = await adsRes.json();
@@ -918,16 +925,75 @@ export default function MobileExploreFeed() {
       }
 
       setStreams(combinedStreams);
-      setCurrentIndex(0);
+      if (!isSilent) {
+        setCurrentIndex(0);
+      } else {
+        setCurrentIndex((prev) => (combinedStreams.length === 0 ? 0 : Math.min(prev, combinedStreams.length - 1)));
+      }
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   }, [selectedCategory]);
 
   useEffect(() => {
-    fetchStreams();
+    fetchStreams(false);
+  }, [fetchStreams]);
+
+  // Real-time Socket.IO updates for Explore feed
+  useEffect(() => {
+    const socket: Socket = io();
+
+    const joinDir = () => {
+      socket.emit('join_directory');
+    };
+    if (socket.connected) joinDir();
+    socket.on('connect', joinDir);
+
+    socket.on('stream_started', () => {
+      fetchStreams(true);
+    });
+
+    socket.on('stream_status_changed', (payload: any) => {
+      const { streamId, status } = payload || {};
+      if (!streamId) return;
+
+      if (status === 'ENDED' || status === 'OFFLINE') {
+        setStreams((prev) => {
+          const next = prev.filter((s) => s.id !== streamId);
+          setCurrentIndex((idx) => (next.length === 0 ? 0 : Math.min(idx, next.length - 1)));
+          return next;
+        });
+      } else if (status === 'LIVE') {
+        fetchStreams(true);
+      }
+    });
+
+    socket.on('viewer_count_update', ({ streamId, count }: { streamId: string; count: number }) => {
+      if (!streamId) return;
+      setStreams((prev) =>
+        prev.map((s) => (s.id === streamId ? { ...s, viewerCount: count } : s))
+      );
+    });
+
+    socket.on('tip_alert', (payload: any) => {
+      const { streamId } = payload || {};
+      const added = Number(payload?.amount ?? payload?.tokenAmount ?? 0);
+      if (!streamId || !added) return;
+      setStreams((prev) =>
+        prev.map((s) =>
+          s.id === streamId
+            ? { ...s, totalTokensEarned: (s.totalTokensEarned || 0) + added }
+            : s
+        )
+      );
+    });
+
+    return () => {
+      socket.emit('leave_directory');
+      socket.disconnect();
+    };
   }, [fetchStreams]);
 
   const activeStream = streams[currentIndex];

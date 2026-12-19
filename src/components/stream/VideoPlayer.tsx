@@ -175,26 +175,6 @@ export default function VideoPlayer({
     if (externalStreamUrl !== undefined) setCurrentExternalUrl(externalStreamUrl);
   }, [sourceType, externalStreamUrl]);
 
-  // Listen for real-time stream source change via socket
-  useEffect(() => {
-    const socket: Socket = io();
-    socket.emit('join_room', {
-      streamId,
-      user: { id: 'viewer_player', username: 'Viewer', role: 'VIEWER' },
-    });
-
-    socket.on('stream_source_changed', (payload: any) => {
-      if (payload.streamId === streamId) {
-        setCurrentSourceType(payload.sourceType);
-        setCurrentExternalUrl(payload.externalStreamUrl);
-      }
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [streamId]);
-
   // Resolved video URL for direct ingest / fallback playback
   const resolvedVideoUrl =
     currentExternalUrl ||
@@ -303,12 +283,33 @@ export default function VideoPlayer({
         });
     }
 
-    // Native WebRTC Direct Camera Listener (receives broadcaster's real camera feed)
+    // Single consolidated Socket.IO connection for source updates & WebRTC direct camera relay
     let directPc: RTCPeerConnection | null = null;
     const socket: Socket = io();
     let currentBroadcasterSocketId: string | null = null;
     let pendingViewerCandidates: RTCIceCandidateInit[] = [];
     let isTrackReceiving = false;
+
+    const joinPlayerRoom = () => {
+      socket.emit('join_room', {
+        streamId,
+        countViewer: false,
+        user: { id: `viewer_player_${Math.random().toString(36).substring(2, 8)}`, username: 'Viewer', role: 'VIEWER' },
+      });
+      if (currentSourceType === 'WEBRTC' || currentSourceType === 'RTMP') {
+        socket.emit('webrtc_viewer_join', { streamId });
+      }
+    };
+
+    if (socket.connected) joinPlayerRoom();
+    socket.on('connect', joinPlayerRoom);
+
+    socket.on('stream_source_changed', (payload: any) => {
+      if (payload.streamId === streamId) {
+        setCurrentSourceType(payload.sourceType);
+        setCurrentExternalUrl(payload.externalStreamUrl);
+      }
+    });
 
     const ICE_CONFIG: RTCConfiguration = {
       iceServers: [
@@ -318,14 +319,6 @@ export default function VideoPlayer({
     };
 
     if (currentSourceType === 'WEBRTC' || currentSourceType === 'RTMP') {
-      socket.emit('join_room', {
-        streamId,
-        user: { id: `viewer_${Math.random().toString(36).substring(2, 8)}`, username: 'Viewer', role: 'VIEWER' },
-      });
-
-      // Request stream from broadcaster initially
-      socket.emit('webrtc_viewer_join', { streamId });
-
       // When broadcaster announces readiness, only request join if we do not already have active streaming video
       socket.on('webrtc_broadcaster_available', () => {
         if (

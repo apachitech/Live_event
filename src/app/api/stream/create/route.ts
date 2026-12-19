@@ -41,16 +41,26 @@ export async function POST(req: Request) {
     }
 
     // End previous active streams for this streamer so only current stream is LIVE
-    await prisma.stream.updateMany({
+    const previousActive = await prisma.stream.findMany({
       where: {
         streamerId: streamer.id,
         status: { in: ['LIVE', 'PRIVATE'] },
       },
-      data: {
-        status: 'ENDED',
-        endedAt: new Date(),
-      },
+      select: { id: true },
     });
+
+    if (previousActive.length > 0) {
+      await prisma.stream.updateMany({
+        where: {
+          streamerId: streamer.id,
+          status: { in: ['LIVE', 'PRIVATE'] },
+        },
+        data: {
+          status: 'ENDED',
+          endedAt: new Date(),
+        },
+      });
+    }
 
     const uniqueRoomName = `room_${streamer.id}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const roomDetails = await videoProvider.createStreamRoom(uniqueRoomName, title || `${streamer.displayName}'s Live Room`);
@@ -93,16 +103,41 @@ export async function POST(req: Request) {
       },
     });
 
-    // Notify connected socket clients that a stream has started
+    // Fetch full stream with card relations for real-time directory broadcast
+    const fullStream = await prisma.stream.findUnique({
+      where: { id: stream.id },
+      include: {
+        streamer: {
+          include: {
+            user: {
+              select: { id: true, avatarUrl: true, username: true },
+            },
+          },
+        },
+        tipGoals: {
+          where: { active: true },
+          take: 1,
+        },
+      },
+    });
+
+    // Notify connected socket clients that old streams ended and the new stream started
     if ((global as any).io) {
+      for (const oldStream of previousActive) {
+        (global as any).io.emit('stream_status_changed', {
+          streamId: oldStream.id,
+          status: 'ENDED',
+        });
+      }
       (global as any).io.emit('stream_started', {
         streamId: stream.id,
         title: stream.title,
         streamerName: streamer.displayName,
+        stream: fullStream || stream,
       });
     }
 
-    return NextResponse.json({ success: true, stream });
+    return NextResponse.json({ success: true, stream: fullStream || stream });
   } catch (err: any) {
     console.error('Error creating stream:', err);
     return NextResponse.json({ error: err.message || 'Failed to initialize stream' }, { status: 500 });

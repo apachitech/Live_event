@@ -27,6 +27,8 @@ import ChatContainer from '@/components/chat/ChatContainer';
 import PrivateShowMeterBanner from '@/components/stream/PrivateShowMeterBanner';
 import BroadcastStudio from '@/components/stream/BroadcastStudio';
 import StreamPollCard, { PollData } from '@/components/stream/StreamPollCard';
+import TipAlertOverlay from '@/components/stream/TipAlertOverlay';
+import { TipAlertPayload } from '@/types';
 import { HapticsManager } from '@/lib/haptics/hapticsManager';
 import { useSiteConfig } from '@/context/SiteConfigContext';
 
@@ -67,9 +69,10 @@ export default function StreamerStudioPage() {
   const [pollTokenCost, setPollTokenCost] = useState(0);
   const [isPollSubmitting, setIsPollSubmitting] = useState(false);
 
-  // Incoming private request
+  // Incoming private request & live tip alerts
   const [incomingPrivate, setIncomingPrivate] = useState<any | null>(null);
   const [isPrivateActive, setIsPrivateActive] = useState(false);
+  const [activeAlert, setActiveAlert] = useState<TipAlertPayload | null>(null);
 
   // Broadcast action loading state
   const [isStarting, setIsStarting] = useState(false);
@@ -113,17 +116,24 @@ export default function StreamerStudioPage() {
       .catch(() => {});
   }, [user]);
 
-  // Socket connection for room coordination
+  // Socket connection for room coordination (keyed by stream?.id & user?.id to prevent reconnect loops)
   useEffect(() => {
-    if (!stream) return;
+    const activeStreamId = stream?.id;
+    if (!activeStreamId) return;
 
     const socket = io();
     socketRef.current = socket;
 
-    socket.emit('join_room', {
-      streamId: stream.id,
-      user: { id: user?.id, username: user?.username, role: 'STREAMER' },
-    });
+    const joinStudioRoom = () => {
+      socket.emit('join_room', {
+        streamId: activeStreamId,
+        countViewer: false,
+        user: { id: user?.id, username: user?.username, role: 'STREAMER' },
+      });
+    };
+
+    if (socket.connected) joinStudioRoom();
+    socket.on('connect', joinStudioRoom);
 
     socket.on('private_show_requested', (reqData: any) => {
       setIncomingPrivate(reqData);
@@ -134,9 +144,15 @@ export default function StreamerStudioPage() {
       setIncomingPrivate(null);
     });
 
-    socket.on('poll_voted', (pollData: PollData) => {
+    const handlePollUpdate = (payload: any) => {
+      const pollData: PollData | null = payload?.poll || payload;
+      if (!pollData || !pollData.id) return;
       setActivePoll(pollData);
-    });
+    };
+
+    socket.on('poll_updated', handlePollUpdate);
+    socket.on('poll_created', handlePollUpdate);
+    socket.on('poll_voted', handlePollUpdate);
 
     socket.on('poll_closed', () => {
       setActivePoll(null);
@@ -147,18 +163,21 @@ export default function StreamerStudioPage() {
     });
 
     socket.on('tip_alert', (tipData: any) => {
-      if (tipData && tipData.tokenAmount) {
-        HapticsManager.getInstance().handleTipReceived(tipData.tokenAmount);
+      const tipTokens = Number(tipData?.amount ?? tipData?.tokenAmount ?? 0);
+      if (tipTokens > 0) {
+        setActiveAlert(tipData);
+        HapticsManager.getInstance().handleTipReceived(tipTokens);
         setStream((prev: any) =>
-          prev ? { ...prev, totalTokensEarned: (prev.totalTokensEarned || 0) + tipData.tokenAmount } : prev
+          prev ? { ...prev, totalTokensEarned: (prev.totalTokensEarned || 0) + tipTokens } : prev
         );
       }
     });
 
     return () => {
+      socket.emit('leave_room', { streamId: activeStreamId });
       socket.disconnect();
     };
-  }, [stream, user]);
+  }, [stream?.id, user?.id]);
 
   const handleStartStream = async () => {
     if (isStarting) return;
@@ -342,7 +361,6 @@ export default function StreamerStudioPage() {
       const data = await res.json();
       if (res.ok) {
         setActivePoll(data.poll);
-        socketRef.current?.emit('poll_created', { streamId: stream.id, poll: data.poll });
         setPollQuestion('');
         setPollOptions(['', '']);
         setPollTokenCost(0);
@@ -372,7 +390,10 @@ export default function StreamerStudioPage() {
   };
 
   return (
-    <div className="max-w-[1700px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="relative max-w-[1700px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Live Tip Alert Overlay in Studio */}
+      <TipAlertOverlay alert={activeAlert} />
+
       {/* Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surfaceBorder">
         <div>

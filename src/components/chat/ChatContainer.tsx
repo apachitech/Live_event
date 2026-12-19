@@ -70,12 +70,18 @@ export default function ChatContainer({ streamId, initialMessages = [] }: ChatCo
     const socket = io();
     socketRef.current = socket;
 
-    socket.emit('join_room', {
-      streamId,
-      user: user
-        ? { id: user.id, username: user.username, role: user.role }
-        : { id: 'guest', username: 'Guest', role: 'VIEWER' },
-    });
+    const joinChatRoom = () => {
+      socket.emit('join_room', {
+        streamId,
+        countViewer: false,
+        user: user
+          ? { id: `chat_${user.id}`, username: user.username, role: user.role }
+          : { id: `chat_guest_${Math.random().toString(36).substring(2, 7)}`, username: 'Guest', role: 'VIEWER' },
+      });
+    };
+
+    if (socket.connected) joinChatRoom();
+    socket.on('connect', joinChatRoom);
 
     socket.on('new_chat_message', (msg: ChatMessagePayload) => {
       setMessages((prev) => {
@@ -98,7 +104,7 @@ export default function ChatContainer({ streamId, initialMessages = [] }: ChatCo
       socket.emit('leave_room', { streamId });
       socket.disconnect();
     };
-  }, [streamId, user]);
+  }, [streamId, user?.id]);
 
   useEffect(() => {
     if (chatScrollContainerRef.current) {

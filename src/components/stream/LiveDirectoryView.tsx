@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { io } from 'socket.io-client';
 import { Radio, Users, Coins, Search, Sparkles, Play, RefreshCw, ExternalLink, Film, CheckCircle2, FileText, X } from 'lucide-react';
 import LiveStreamCard, { LiveStreamItem } from './LiveStreamCard';
 import { useSiteConfig } from '@/context/SiteConfigContext';
@@ -42,6 +43,12 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
   const [sortBy, setSortBy] = useState('trending');
   const [featuredAd, setFeaturedAd] = useState<AdItem | null>(null);
   const [showPaymentSuccess, setShowPaymentSuccess] = useState(Boolean(purchasedTokens));
+  const [liveToast, setLiveToast] = useState<{ streamId: string; title: string; streamerName: string } | null>(null);
+
+  // Sync category filter when URL/prop changes
+  useEffect(() => {
+    setSelectedCategory(initialCategory);
+  }, [initialCategory]);
 
   // Fetch active directory advertisements
   useEffect(() => {
@@ -98,17 +105,140 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
     fetchStreams(false);
   }, [fetchStreams]);
 
-  // Real-time live stream directory auto-polling every 8 seconds
+  // Real-time Socket.IO directory updates + 30s safety-net fallback poll
   useEffect(() => {
+    const socket = io();
+    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const joinDir = () => {
+      socket.emit('join_directory');
+    };
+
+    if (socket.connected) joinDir();
+    socket.on('connect', joinDir);
+
+    socket.on('stream_started', (payload: any) => {
+      if (!payload?.streamId) return;
+
+      setLiveToast({
+        streamId: payload.streamId,
+        title: payload.title || 'Live Broadcast',
+        streamerName: payload.streamerName || 'A broadcaster',
+      });
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => setLiveToast(null), 8000);
+
+      // Optimistically prepend if viewing All with no search filter
+      if (payload.stream && selectedCategory === 'All' && !searchQuery.trim()) {
+        setStreams((prev) => {
+          const filtered = prev.filter((s) => s.id !== payload.stream.id);
+          return [payload.stream, ...filtered];
+        });
+      }
+
+      fetchStreams(true);
+    });
+
+    socket.on('stream_status_changed', (payload: any) => {
+      const { streamId, status, stream: updatedStream } = payload || {};
+      if (!streamId) return;
+
+      if (status === 'ENDED' || status === 'OFFLINE') {
+        setStreams((prev) => prev.filter((s) => s.id !== streamId));
+      } else if (status === 'PRIVATE' || status === 'LIVE') {
+        setStreams((prev) => {
+          const exists = prev.some((s) => s.id === streamId);
+          if (!exists) {
+            if (status === 'LIVE') {
+              fetchStreams(true);
+            }
+            return prev;
+          }
+          return prev.map((s) =>
+            s.id === streamId
+              ? { ...s, ...(updatedStream || {}), status, isPrivate: status === 'PRIVATE' }
+              : s
+          );
+        });
+      }
+    });
+
+    socket.on('viewer_count_update', ({ streamId, count }: { streamId: string; count: number }) => {
+      if (!streamId) return;
+      setStreams((prev) =>
+        prev.map((s) => (s.id === streamId ? { ...s, viewerCount: count } : s))
+      );
+    });
+
+    socket.on('tip_alert', (payload: any) => {
+      const { streamId } = payload || {};
+      const added = Number(payload?.amount ?? payload?.tokenAmount ?? 0);
+      if (!streamId || !added) return;
+      setStreams((prev) =>
+        prev.map((s) =>
+          s.id === streamId
+            ? { ...s, totalTokensEarned: (s.totalTokensEarned || 0) + added }
+            : s
+        )
+      );
+    });
+
+    socket.on('goal_updated', (goal: any) => {
+      const streamId = goal?.streamId;
+      if (!streamId) return;
+      setStreams((prev) =>
+        prev.map((s) => (s.id === streamId ? { ...s, tipGoals: [goal] } : s))
+      );
+    });
+
     const interval = setInterval(() => {
       fetchStreams(true);
-    }, 8000);
+    }, 30000);
 
-    return () => clearInterval(interval);
-  }, [fetchStreams]);
+    return () => {
+      if (toastTimer) clearTimeout(toastTimer);
+      clearInterval(interval);
+      socket.emit('leave_directory');
+      socket.disconnect();
+    };
+  }, [fetchStreams, selectedCategory, searchQuery]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Real-time "Just Went Live" Toast Banner */}
+      {liveToast && (
+        <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-red-950/90 via-purple-950/80 to-surfaceCard border border-red-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="shrink-0 px-2.5 py-1 rounded-full bg-red-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+              LIVE NOW
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-white truncate">
+                {liveToast.streamerName} just went live!
+              </p>
+              <p className="text-[11px] text-gray-300 truncate">{liveToast.title}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+            <Link
+              href={`/watch/${liveToast.streamId}`}
+              className="btn-glow-purple px-3.5 py-1.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Watch Live</span>
+            </Link>
+            <button
+              onClick={() => setLiveToast(null)}
+              className="p-1.5 text-gray-400 hover:text-white rounded-lg transition"
+              title="Dismiss"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Transaction Success & Official Payment Slip Banner */}
       {showPaymentSuccess && purchasedTokens && (
         <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-surfaceCard to-emerald-950/50 border border-emerald-500/40 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4 duration-300">

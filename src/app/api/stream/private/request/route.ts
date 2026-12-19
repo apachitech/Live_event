@@ -10,7 +10,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { streamId, action, requestId } = await req.json();
+    const body = await req.json();
+    const {
+      streamId,
+      action,
+      requestId,
+      c2cEnabled = true,
+      viewerId,
+      sessionId: bodySessionId,
+    } = body;
 
     const stream = await prisma.stream.findUnique({
       where: { id: streamId },
@@ -33,8 +41,6 @@ export async function POST(req: Request) {
           error: `You need at least ${minRequired} tokens to request a private show.`,
         }, { status: 400 });
       }
-
-      const { c2cEnabled = true } = await req.json().catch(() => ({ c2cEnabled: true }));
 
       // Create PrivateSession record in database
       const privateSession = await prisma.privateSession.create({
@@ -82,9 +88,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Only the streamer can accept private shows' }, { status: 403 });
       }
 
-      const body = await req.json().catch(() => ({}));
-      const viewerId = body.viewerId;
-      const sessionId = body.sessionId || requestId;
+      const sessionId = bodySessionId || requestId;
 
       await prisma.stream.update({
         where: { id: streamId },
@@ -132,6 +136,10 @@ export async function POST(req: Request) {
           sessionId,
           ratePerMin: stream.privateRatePerMin || 60,
           c2cEnabled: c2c,
+        });
+        (global as any).io.emit('stream_status_changed', {
+          streamId: stream.id,
+          status: 'PRIVATE',
         });
       }
 
@@ -184,6 +192,10 @@ export async function POST(req: Request) {
 
       if ((global as any).io) {
         (global as any).io.to(`stream:${stream.id}`).emit('private_show_ended', { streamId: stream.id });
+        (global as any).io.emit('stream_status_changed', {
+          streamId: stream.id,
+          status: 'LIVE',
+        });
       }
 
       return NextResponse.json({ success: true, status: 'LIVE' });

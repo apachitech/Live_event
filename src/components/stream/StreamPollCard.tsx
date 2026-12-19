@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { BarChart3, Coins, Check, X, Sparkles, Trophy } from 'lucide-react';
 
@@ -39,6 +39,11 @@ export default function StreamPollCard({
   const { user, openPurchaseModal } = useAuth();
   const [votingOptionId, setVotingOptionId] = useState<string | null>(null);
   const [votedOptionId, setVotedOptionId] = useState<string | null>(poll?.userVotedOptionId || null);
+
+  // Reset local vote state when a new poll launches in real time
+  useEffect(() => {
+    setVotedOptionId(poll?.userVotedOptionId || null);
+  }, [poll?.id, poll?.userVotedOptionId]);
 
   if (!poll || !poll.active) return null;
 

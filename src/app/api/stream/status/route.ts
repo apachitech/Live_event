@@ -33,6 +33,19 @@ export async function POST(req: Request) {
         status,
         endedAt: status === 'ENDED' || status === 'OFFLINE' ? new Date() : undefined,
       },
+      include: {
+        streamer: {
+          include: {
+            user: {
+              select: { id: true, avatarUrl: true, username: true },
+            },
+          },
+        },
+        tipGoals: {
+          where: { active: true },
+          take: 1,
+        },
+      },
     });
 
     // Hard copy stream status change data
@@ -49,7 +62,7 @@ export async function POST(req: Request) {
     });
 
     if ((global as any).io) {
-      (global as any).io.emit('stream_status_changed', { streamId, status });
+      (global as any).io.emit('stream_status_changed', { streamId, status, stream: updated });
     }
 
     return NextResponse.json({ success: true, stream: updated });
