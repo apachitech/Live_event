@@ -6,18 +6,20 @@ const { execSync } = require('child_process');
 const rawDbUrl = (process.env.DATABASE_URL || '').trim();
 const schemaPath = path.join(__dirname, 'prisma', 'schema.prisma');
 
-if (rawDbUrl && fs.existsSync(schemaPath)) {
+if (process.env.SKIP_SERVER_DB_SYNC !== '1' && rawDbUrl && fs.existsSync(schemaPath)) {
   try {
     let schemaContent = fs.readFileSync(schemaPath, 'utf8');
     const isPostgres = rawDbUrl.startsWith('postgres://') || rawDbUrl.startsWith('postgresql://');
     const currentProvider = schemaContent.includes('provider = "postgresql"') ? 'postgresql' : 'sqlite';
     const targetProvider = isPostgres ? 'postgresql' : 'sqlite';
 
-    if (currentProvider !== targetProvider || isPostgres) {
-      console.log(`> Aligning and synchronizing Prisma schema with ${targetProvider} database...`);
+    if (currentProvider !== targetProvider) {
       const ensureScript = path.join(__dirname, 'scripts', 'ensure-db.js');
-      execSync(`node "${ensureScript}"`, { stdio: 'inherit' });
-      console.log(`> Prisma client and schema successfully aligned for ${targetProvider}`);
+      if (fs.existsSync(ensureScript)) {
+        console.log(`> Aligning and synchronizing Prisma schema with ${targetProvider} database...`);
+        execSync(`node "${ensureScript}"`, { stdio: 'inherit' });
+        console.log(`> Prisma client and schema successfully aligned for ${targetProvider}`);
+      }
     }
   } catch (err) {
     console.error('> Notice during Prisma provider alignment:', err.message);

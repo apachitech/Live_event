@@ -20,11 +20,12 @@ else
 fi
 
 # Ensure Prisma client is compiled for the active provider before server starts (takes ~200ms)
-echo "Generating Prisma client for $(grep 'provider = ' prisma/schema.prisma | tr -d ' ')..."
+echo "Generating Prisma client for $(grep -m1 'provider = ' prisma/schema.prisma | tr -d ' ')..."
 npx prisma generate
 
 # Run database schema push and admin seeding in the background so port binding on Render is immediate
 (npx prisma db push --skip-generate && npm run db:seed || echo "Notice: background db init completed") &
 
 echo "Launching application server on port ${PORT:-3000}..."
+export SKIP_SERVER_DB_SYNC=1
 exec node server.js

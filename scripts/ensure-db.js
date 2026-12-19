@@ -52,11 +52,17 @@ try {
   const pushCmd = isWin ? 'cmd.exe /c "npx prisma db push --skip-generate --accept-data-loss"' : 'npx prisma db push --skip-generate --accept-data-loss';
   const genCmd = isWin ? 'cmd.exe /c "npx prisma generate"' : 'npx prisma generate';
 
-  console.log(`[ensure-db] Pushing latest schema to ${targetProvider} database...`);
-  try {
-    execSync(pushCmd, { cwd: rootDir, stdio: 'inherit' });
-  } catch (pushErr) {
-    console.error('[ensure-db] Notice during prisma db push:', pushErr.message);
+  const skipDbPush = process.env.SKIP_DB_PUSH === '1' || process.env.SKIP_DB_PUSH === 'true';
+
+  if (skipDbPush) {
+    console.log('[ensure-db] Skipping prisma db push (SKIP_DB_PUSH enabled).');
+  } else {
+    console.log(`[ensure-db] Pushing latest schema to ${targetProvider} database...`);
+    try {
+      execSync(pushCmd, { cwd: rootDir, stdio: 'inherit' });
+    } catch (pushErr) {
+      console.error('[ensure-db] Notice during prisma db push:', pushErr.message);
+    }
   }
 
   console.log('[ensure-db] Generating fresh Prisma Client...');
