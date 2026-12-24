@@ -20,7 +20,10 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
       }
       if (session.role !== 'ADMIN') {
-        where.streamer = { userId: session.userId };
+        return NextResponse.json(
+          { error: 'Only platform administrators can access VOD management.' },
+          { status: 403 }
+        );
       }
     } else {
       where.isPublished = true;
@@ -68,15 +71,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    if (session.role === 'VIEWER') {
+    if (session.role !== 'ADMIN') {
       return NextResponse.json(
-        { error: 'Viewers cannot publish VODs. Viewers can only create Ad campaigns!' },
+        { error: 'Only platform administrators can create or manage VODs.' },
         { status: 403 }
       );
-    }
-
-    if (session.role !== 'STREAMER' && session.role !== 'AGENCY' && session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized: Streamer or Agency role required' }, { status: 403 });
     }
 
     let streamerProfile = await prisma.streamerProfile.findUnique({
@@ -84,19 +83,15 @@ export async function POST(req: Request) {
     });
 
     if (!streamerProfile) {
-      if (session.role === 'ADMIN' || session.role === 'AGENCY') {
-        const user = await prisma.user.findUnique({ where: { id: session.userId } });
-        streamerProfile = await prisma.streamerProfile.create({
-          data: {
-            userId: session.userId,
-            displayName: user?.agencyName || user?.username || (session.role === 'ADMIN' ? 'Platform Admin' : 'Agency Creator'),
-            bio: session.role === 'ADMIN' ? 'Official Platform VOD Publisher' : 'Verified Agency Media Publisher',
-            kycStatus: 'VERIFIED',
-          },
-        });
-      } else {
-        return NextResponse.json({ error: 'Streamer profile not found' }, { status: 404 });
-      }
+      const user = await prisma.user.findUnique({ where: { id: session.userId } });
+      streamerProfile = await prisma.streamerProfile.create({
+        data: {
+          userId: session.userId,
+          displayName: user?.agencyName || user?.username || 'Platform Admin',
+          bio: 'Official Platform VOD Publisher',
+          kycStatus: 'VERIFIED',
+        },
+      });
     }
 
     const {

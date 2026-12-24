@@ -107,30 +107,30 @@ export default function VodsDirectoryPage() {
           </p>
         </div>
 
-        {/* Action Button: Viewers can only create Ad campaigns; Streamers/Agencies can do VOD + Ads */}
+        {/* Action Button: Only Admin can view VOD CRUD; logged-in non-admins can launch Ad Campaigns */}
         <div className="relative z-10 flex-shrink-0 flex items-center gap-3 flex-wrap">
-          {user && (user.role === 'STREAMER' || user.role === 'AGENCY' || user.role === 'ADMIN') ? (
+          {user?.role === 'ADMIN' ? (
             <button
               onClick={() => {
                 setVodToEdit(null);
                 setCrudModalOpen(true);
               }}
               className="btn-glow-purple px-5 py-3.5 rounded-2xl text-xs font-black text-white flex items-center gap-2 shadow-2xl hover:scale-105 transition"
-              title="Create and publish a new VOD as Streamer or Agency"
+              title="Create and manage VOD recordings (Admin only)"
             >
               <Plus className="w-4 h-4 text-purple-200 stroke-[3]" />
               <span>+ VOD CRUD</span>
             </button>
-          ) : (
+          ) : user ? (
             <button
               onClick={openCampaignModal}
               className="btn-glow-purple px-6 py-3.5 rounded-2xl text-xs font-black text-white flex items-center gap-2 shadow-2xl hover:scale-105 transition"
-              title="Viewers can launch interactive Ad campaigns across live streams and video feeds!"
+              title="Launch interactive Ad campaigns across live streams and video feeds"
             >
               <Megaphone className="w-4 h-4 text-pink-300" />
               <span>🚀 Launch Ad Campaign</span>
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -151,7 +151,7 @@ export default function VodsDirectoryPage() {
           />
         </div>
 
-        {/* Filter Pills & Toolbar CRUD Button */}
+        {/* Filter Pills */}
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-2 p-1 rounded-xl bg-surfaceLight border border-surfaceBorder text-xs font-semibold">
             <button
@@ -183,20 +183,6 @@ export default function VodsDirectoryPage() {
               <span>Pay-Per-View</span>
             </button>
           </div>
-
-          {user && (user.role === 'STREAMER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
-            <button
-              onClick={() => {
-                setVodToEdit(null);
-                setCrudModalOpen(true);
-              }}
-              className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-black text-white flex items-center gap-1.5 shadow-md hover:scale-105 transition"
-              title="Launch VOD CRUD Modal"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[3]" />
-              <span>VOD CRUD</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -218,14 +204,7 @@ export default function VodsDirectoryPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredVods.map((vod) => {
             const isPpv = vod.priceTokens > 0;
-            const canManage = Boolean(
-              user && (
-                user.role === 'ADMIN' ||
-                user.id === vod.streamer?.userId ||
-                user.id === vod.streamer?.user?.id ||
-                user.username === vod.streamer?.user?.username
-              )
-            );
+            const canManage = Boolean(user && user.role === 'ADMIN');
 
             return (
               <Link
@@ -342,32 +321,6 @@ export default function VodsDirectoryPage() {
           })}
         </div>
       )}
-
-      {/* Floating Action Button */}
-      <div className="fixed bottom-6 right-6 z-40">
-        {user && (user.role === 'STREAMER' || user.role === 'AGENCY' || user.role === 'ADMIN') ? (
-          <button
-            onClick={() => {
-              setVodToEdit(null);
-              setCrudModalOpen(true);
-            }}
-            className="btn-glow-purple px-5 py-3 rounded-2xl text-xs font-black text-white flex items-center gap-2 shadow-2xl hover:scale-110 transition border border-purple-400/40 backdrop-blur-md"
-            title="Open VOD CRUD Creator"
-          >
-            <Film className="w-4 h-4 text-purple-200 stroke-[2.5]" />
-            <span>VOD CRUD</span>
-          </button>
-        ) : (
-          <button
-            onClick={openCampaignModal}
-            className="btn-glow-purple px-5 py-3 rounded-2xl text-xs font-black text-white flex items-center gap-2 shadow-2xl hover:scale-110 transition border border-purple-400/40 backdrop-blur-md"
-            title="Launch an interactive Ad Campaign"
-          >
-            <Megaphone className="w-4 h-4 text-pink-300" />
-            <span>Launch Ad</span>
-          </button>
-        )}
-      </div>
 
       {/* CRUD Modal for Create / Edit / Delete */}
       <VodCrudModal

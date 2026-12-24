@@ -258,17 +258,6 @@ export default function StreamerVodsManagerPage() {
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
               Your Published Recordings ({vods.length})
             </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setVodToEdit(null);
-                setCrudModalOpen(true);
-              }}
-              className="btn-glow-purple px-3 py-1.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 shadow"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Quick CRUD Modal</span>
-            </button>
           </div>
 
           {loading ? (

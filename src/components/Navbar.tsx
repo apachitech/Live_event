@@ -324,14 +324,6 @@ export default function Navbar() {
                             <Coins className="w-3.5 h-3.5" />
                             <span>{t('nav.earnings', 'Earnings & Payouts')}</span>
                           </Link>
-                          <Link
-                            href="/dashboard/streamer/vods"
-                            onClick={() => setDropdownOpen(false)}
-                            className="block px-4 py-2 text-xs text-purple-300 hover:bg-surfaceLight hover:text-white flex items-center gap-2 transition"
-                          >
-                            <Film className="w-3.5 h-3.5 text-brandPurple" />
-                            <span>{t('nav.vodManager', 'VOD Manager')}</span>
-                          </Link>
                         </>
                       )}
 
@@ -347,14 +339,24 @@ export default function Navbar() {
                       )}
 
                       {user.role === 'ADMIN' && (
-                        <Link
-                          href="/admin"
-                          onClick={() => setDropdownOpen(false)}
-                          className="block px-4 py-2 text-xs text-red-400 hover:bg-surfaceLight flex items-center gap-2 transition"
-                        >
-                          <Shield className="w-3.5 h-3.5" />
-                          <span>{t('nav.adminDashboard', 'Admin Dashboard')}</span>
-                        </Link>
+                        <>
+                          <Link
+                            href="/dashboard/streamer/vods"
+                            onClick={() => setDropdownOpen(false)}
+                            className="block px-4 py-2 text-xs text-purple-300 hover:bg-surfaceLight hover:text-white flex items-center gap-2 transition"
+                          >
+                            <Film className="w-3.5 h-3.5 text-brandPurple" />
+                            <span>{t('nav.vodManager', 'VOD Manager')}</span>
+                          </Link>
+                          <Link
+                            href="/admin"
+                            onClick={() => setDropdownOpen(false)}
+                            className="block px-4 py-2 text-xs text-red-400 hover:bg-surfaceLight flex items-center gap-2 transition"
+                          >
+                            <Shield className="w-3.5 h-3.5" />
+                            <span>{t('nav.adminDashboard', 'Admin Dashboard')}</span>
+                          </Link>
+                        </>
                       )}
                     </div>
 

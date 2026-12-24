@@ -351,7 +351,7 @@ export default function SingleVodWatchPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {(isOwner || user?.role === 'ADMIN') && (
+            {user?.role === 'ADMIN' && (
               <>
                 <button
                   onClick={() => setIsEditOpen(true)}

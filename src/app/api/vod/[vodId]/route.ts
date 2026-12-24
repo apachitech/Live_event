@@ -106,8 +106,11 @@ export async function PATCH(
       return NextResponse.json({ error: 'VOD not found' }, { status: 404 });
     }
 
-    if (session.role !== 'ADMIN' && vod.streamer.userId !== session.userId) {
-      return NextResponse.json({ error: 'Forbidden: Not your VOD' }, { status: 403 });
+    if (session.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Forbidden: Only administrators can modify or delete VODs.' },
+        { status: 403 }
+      );
     }
 
     const body = await req.json();
@@ -168,8 +171,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'VOD not found' }, { status: 404 });
     }
 
-    if (session.role !== 'ADMIN' && vod.streamer.userId !== session.userId) {
-      return NextResponse.json({ error: 'Forbidden: Not your VOD' }, { status: 403 });
+    if (session.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Forbidden: Only administrators can modify or delete VODs.' },
+        { status: 403 }
+      );
     }
 
     await prisma.vod.delete({

@@ -68,7 +68,7 @@ export function middleware(req: NextRequest) {
       }
 
       // Check admin permissions
-      if (isAdminRoute && payload.role !== 'ADMIN') {
+      if ((isAdminRoute || pathname.startsWith('/dashboard/streamer/vods')) && payload.role !== 'ADMIN') {
         return NextResponse.redirect(getRedirectUrl('/'));
       }
 
