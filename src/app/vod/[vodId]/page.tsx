@@ -47,7 +47,7 @@ export default function SingleVodWatchPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
 
   // Free VOD Pre-Roll Ad Queue State (Admin-controlled count & selection)
-  const [preRollChecking, setPreRollChecking] = useState(false);
+  const [preRollChecking, setPreRollChecking] = useState(true);
   const [preRollQueue, setPreRollQueue] = useState<any[]>([]);
   const [preRollIndex, setPreRollIndex] = useState(0);
   const [preRollActive, setPreRollActive] = useState(false);
@@ -60,6 +60,11 @@ export default function SingleVodWatchPage() {
   const [preRollAutoplayBlocked, setPreRollAutoplayBlocked] = useState(false);
 
   const preRollAd = preRollQueue[preRollIndex] || null;
+  const isAdBlocking = preRollChecking || preRollActive;
+  const isAdBlockingRef = useRef(isAdBlocking);
+  useEffect(() => {
+    isAdBlockingRef.current = isAdBlocking;
+  }, [isAdBlocking]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const preRollVideoRef = useRef<HTMLVideoElement>(null);
   const preRollAdvanceRef = useRef<() => void>(() => {});
@@ -91,11 +96,16 @@ export default function SingleVodWatchPage() {
           setVod(data.vod);
           setIsUnlocked(data.isUnlocked);
           setIsOwner(data.isOwner);
+          setPreRollChecking(data.vod.priceTokens === 0 && Boolean(data.isUnlocked));
         } else {
+          setPreRollChecking(false);
           setError(data.error || 'VOD not found');
         }
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => {
+        setPreRollChecking(false);
+        setError(e.message);
+      })
       .finally(() => setLoading(false));
   }, [vodId]);
 
@@ -247,9 +257,9 @@ export default function SingleVodWatchPage() {
     return () => clearInterval(interval);
   }, [preRollActive, preRollAutoplayBlocked, preRollIndex, preRollAd]);
 
-  // Video playback initialization for unlocked VODs (waits for free VOD pre-roll ad to complete)
+  // Video playback initialization for unlocked VODs (attaches media once; pause/resume handled separately)
   useEffect(() => {
-    if (!isUnlocked || !vod?.videoUrl || preRollChecking || preRollActive) return;
+    if (!isUnlocked || !vod?.videoUrl) return;
 
     const video = videoRef.current;
     if (!video) return;
@@ -257,33 +267,60 @@ export default function SingleVodWatchPage() {
     let hls: Hls | null = null;
     const isHls = vod.videoUrl.includes('.m3u8');
 
+    const playIfAllowed = () => {
+      if (isAdBlockingRef.current) {
+        video.muted = true;
+        video.pause();
+      } else {
+        video.muted = false;
+        video.play().catch(() => {
+          video.muted = true;
+          video.play().catch(() => { });
+        });
+      }
+    };
+
     if (isHls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true });
       hls.loadSource(vod.videoUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => { });
-      });
+      hls.on(Hls.Events.MANIFEST_PARSED, playIfAllowed);
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal && video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = vod.videoUrl;
-          video.play().catch(() => { });
+          playIfAllowed();
         }
       });
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = vod.videoUrl;
-      const onLoaded = () => video.play().catch(() => { });
-      video.addEventListener('loadedmetadata', onLoaded, { once: true });
-      if (video.readyState >= 1) onLoaded();
+      video.addEventListener('loadedmetadata', playIfAllowed, { once: true });
+      if (video.readyState >= 1) playIfAllowed();
     } else {
       video.src = vod.videoUrl;
-      video.play().catch(() => { });
+      playIfAllowed();
     }
 
     return () => {
       if (hls) hls.destroy();
     };
-  }, [isUnlocked, vod, preRollChecking, preRollActive]);
+  }, [isUnlocked, vod?.videoUrl]);
+
+  // Pause & mute main VOD while pre-roll ads are checking/playing; auto-resume when ads finish
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isUnlocked || !vod?.videoUrl) return;
+
+    if (isAdBlocking) {
+      video.muted = true;
+      video.pause();
+    } else {
+      video.muted = false;
+      video.play().catch(() => {
+        video.muted = true;
+        video.play().catch(() => { });
+      });
+    }
+  }, [isAdBlocking, isUnlocked, vod?.videoUrl]);
 
   const handleUnlock = async () => {
     if (!user) {

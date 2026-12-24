@@ -58,17 +58,24 @@ export default function VideoPlayer({
   const [showControlsMobile, setShowControlsMobile] = useState(false);
 
   // Advertisement states (Admin-controlled Pre-Roll Ad Queue & Lower-Third Player Overlays)
+  const [preRollChecking, setPreRollChecking] = useState(true);
   const [preRollQueue, setPreRollQueue] = useState<any[]>([]);
   const [preRollIndex, setPreRollIndex] = useState(0);
   const [preRollActive, setPreRollActive] = useState(false);
   const [preRollTimeLeft, setPreRollTimeLeft] = useState(15);
   const [skipCountdown, setSkipCountdown] = useState(5);
   const [canSkip, setCanSkip] = useState(false);
+  const [preRollMuted, setPreRollMuted] = useState(true);
   const [preRollVideoError, setPreRollVideoError] = useState(false);
   const preRollVideoRef = useRef<HTMLVideoElement>(null);
   const preRollAdvanceRef = useRef<() => void>(() => {});
   const preRollImpressedRef = useRef<string | null>(null);
   const preRollAd = preRollQueue[preRollIndex] || null;
+  const isAdBlocking = preRollChecking || preRollActive;
+  const isAdBlockingRef = useRef(isAdBlocking);
+  useEffect(() => {
+    isAdBlockingRef.current = isAdBlocking;
+  }, [isAdBlocking]);
 
   const advancePreRoll = useCallback(() => {
     setPreRollVideoError(false);
@@ -92,6 +99,7 @@ export default function VideoPlayer({
   useEffect(() => {
     const loadPreRoll = () => {
       preRollImpressedRef.current = null;
+      setPreRollChecking(true);
       fetch(`/api/ads/public?placement=PRE_ROLL&_t=${Date.now()}`, { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
@@ -106,7 +114,14 @@ export default function VideoPlayer({
             setPreRollActive(false);
           }
         })
-        .catch(() => { });
+        .catch(() => {
+          setPreRollQueue([]);
+          setPreRollIndex(0);
+          setPreRollActive(false);
+        })
+        .finally(() => {
+          setPreRollChecking(false);
+        });
     };
 
     const loadOverlay = () => {
@@ -308,7 +323,12 @@ export default function VideoPlayer({
         hlsInstance.loadSource(url);
         hlsInstance.attachMedia(video);
         hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => { });
+          if (isAdBlockingRef.current) {
+            video.muted = true;
+            video.pause();
+          } else {
+            video.play().catch(() => { });
+          }
           setHasRemoteVideo(true);
         });
 
@@ -318,7 +338,12 @@ export default function VideoPlayer({
             // Universal Safari/WebKit fallback if HLS.js MSE fails
             if (video.canPlayType('application/vnd.apple.mpegurl')) {
               video.src = url;
-              video.play().catch(() => { });
+              if (isAdBlockingRef.current) {
+                video.muted = true;
+                video.pause();
+              } else {
+                video.play().catch(() => { });
+              }
             }
           }
         });
@@ -327,7 +352,12 @@ export default function VideoPlayer({
         setConnectionType('HLS_STREAM');
         video.src = url;
         const onLoaded = () => {
-          video.play().catch(() => { });
+          if (isAdBlockingRef.current) {
+            video.muted = true;
+            video.pause();
+          } else {
+            video.play().catch(() => { });
+          }
           setHasRemoteVideo(true);
         };
         video.addEventListener('loadedmetadata', onLoaded, { once: true });
@@ -342,7 +372,12 @@ export default function VideoPlayer({
           video.src = url;
         }
         video.loop = true;
-        video.play().catch(() => { });
+        if (isAdBlockingRef.current) {
+          video.muted = true;
+          video.pause();
+        } else {
+          video.play().catch(() => { });
+        }
         setHasRemoteVideo(true);
       }
     };
@@ -372,10 +407,18 @@ export default function VideoPlayer({
             room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
               if (track.kind === 'video' && videoElementRef.current) {
                 track.attach(videoElementRef.current);
+                if (isAdBlockingRef.current) {
+                  videoElementRef.current.muted = true;
+                  videoElementRef.current.pause();
+                }
                 setHasRemoteVideo(true);
               }
               if (track.kind === 'audio' && audioElementRef.current) {
                 track.attach(audioElementRef.current);
+                if (isAdBlockingRef.current) {
+                  audioElementRef.current.muted = true;
+                  audioElementRef.current.pause();
+                }
               }
             });
             await room.connect(serverUrl, participantToken);
@@ -470,7 +513,12 @@ export default function VideoPlayer({
                 video.removeAttribute('src');
               }
               video.srcObject = event.streams[0];
-              video.play().catch(() => { });
+              if (isAdBlockingRef.current) {
+                video.muted = true;
+                video.pause();
+              } else {
+                video.play().catch(() => { });
+              }
               setHasRemoteVideo(true);
               setConnectionType('LIVEKIT_WEBRTC');
             }
@@ -547,17 +595,49 @@ export default function VideoPlayer({
     };
   }, [streamId, currentSourceType, resolvedVideoUrl]);
 
+  // Pause & mute main live stream while ads are checking/playing; auto-resume when ads finish
+  useEffect(() => {
+    const video = videoElementRef.current;
+    const audio = audioElementRef.current;
+
+    if (isAdBlocking) {
+      if (video) {
+        video.muted = true;
+        video.pause();
+      }
+      if (audio) {
+        audio.muted = true;
+        audio.pause();
+      }
+    } else {
+      if (video) {
+        video.muted = muted;
+        video.volume = volume;
+        if (video.src || video.srcObject) {
+          video.play().catch(() => {});
+        }
+      }
+      if (audio) {
+        audio.muted = muted;
+        audio.volume = volume;
+        if (audio.src || audio.srcObject) {
+          audio.play().catch(() => {});
+        }
+      }
+    }
+  }, [isAdBlocking, hasRemoteVideo, muted, volume]);
+
   // Volume & Mute listener
   useEffect(() => {
     if (audioElementRef.current) {
-      audioElementRef.current.muted = muted;
+      audioElementRef.current.muted = isAdBlocking ? true : muted;
       audioElementRef.current.volume = volume;
     }
     if (videoElementRef.current) {
-      videoElementRef.current.muted = muted;
+      videoElementRef.current.muted = isAdBlocking ? true : muted;
       videoElementRef.current.volume = volume;
     }
-  }, [muted, volume]);
+  }, [muted, volume, isAdBlocking]);
 
   // 2. Render high-fidelity cyber visualizer on canvas when remote video is not yet streaming
   useEffect(() => {
@@ -805,14 +885,14 @@ export default function VideoPlayer({
         {/* Video Surface */}
         <video
           ref={videoElementRef}
-          autoPlay
+          autoPlay={!isAdBlocking}
           playsInline
           // @ts-ignore
           webkit-playsinline="true"
           x5-playsinline="true"
           controlsList="nodownload"
           crossOrigin="anonymous"
-          muted={muted}
+          muted={isAdBlocking ? true : muted}
           loop
           onPlaying={() => setHasRemoteVideo(true)}
           onLoadedData={() => setHasRemoteVideo(true)}
@@ -1121,7 +1201,7 @@ export default function VideoPlayer({
                 playsInline
                 // @ts-ignore
                 webkit-playsinline="true"
-                muted={muted}
+                muted={preRollMuted}
                 poster={preRollAd.imageUrl || undefined}
                 onEnded={advancePreRoll}
                 onError={() => setPreRollVideoError(true)}
@@ -1170,19 +1250,29 @@ export default function VideoPlayer({
 
             {/* Pre-roll Bottom Controls & Skip Button */}
             <div className="absolute bottom-4 right-4 z-50 flex items-center gap-2 pointer-events-auto">
-              {muted && (
+              {preRollAd.mediaType === 'VIDEO' && !preRollVideoError && (
                 <button
                   type="button"
                   onClick={() => {
-                    setMuted(false);
+                    const nextMuted = !preRollMuted;
+                    setPreRollMuted(nextMuted);
                     if (preRollVideoRef.current) {
-                      preRollVideoRef.current.muted = false;
+                      preRollVideoRef.current.muted = nextMuted;
                     }
                   }}
                   className="px-3 py-1.5 rounded-xl bg-black/70 hover:bg-black text-white text-xs font-bold border border-white/20 backdrop-blur-md flex items-center gap-1.5 transition"
                 >
-                  <VolumeX className="w-3.5 h-3.5 text-pink-400" />
-                  <span>Unmute</span>
+                  {preRollMuted ? (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5 text-pink-400" />
+                      <span>Unmute</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Mute</span>
+                    </>
+                  )}
                 </button>
               )}
 
