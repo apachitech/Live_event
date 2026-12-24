@@ -88,10 +88,10 @@ export default function VideoPlayer({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-          }).catch(() => {});
+          }).catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 2. Fetch PLAYER_OVERLAY ad
     fetch('/api/ads/public?placement=PLAYER_OVERLAY')
@@ -104,10 +104,10 @@ export default function VideoPlayer({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-          }).catch(() => {});
+          }).catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [streamId]);
 
   // Pre-roll countdown timer
@@ -201,7 +201,7 @@ export default function VideoPlayer({
         hlsInstance.loadSource(url);
         hlsInstance.attachMedia(video);
         hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => {});
+          video.play().catch(() => { });
           setHasRemoteVideo(true);
         });
 
@@ -211,7 +211,7 @@ export default function VideoPlayer({
             // Universal Safari/WebKit fallback if HLS.js MSE fails
             if (video.canPlayType('application/vnd.apple.mpegurl')) {
               video.src = url;
-              video.play().catch(() => {});
+              video.play().catch(() => { });
             }
           }
         });
@@ -220,7 +220,7 @@ export default function VideoPlayer({
         setConnectionType('HLS_STREAM');
         video.src = url;
         const onLoaded = () => {
-          video.play().catch(() => {});
+          video.play().catch(() => { });
           setHasRemoteVideo(true);
         };
         video.addEventListener('loadedmetadata', onLoaded, { once: true });
@@ -235,7 +235,7 @@ export default function VideoPlayer({
           video.src = url;
         }
         video.loop = true;
-        video.play().catch(() => {});
+        video.play().catch(() => { });
         setHasRemoteVideo(true);
       }
     };
@@ -363,7 +363,7 @@ export default function VideoPlayer({
                 video.removeAttribute('src');
               }
               video.srcObject = event.streams[0];
-              video.play().catch(() => {});
+              video.play().catch(() => { });
               setHasRemoteVideo(true);
               setConnectionType('LIVEKIT_WEBRTC');
             }
@@ -394,7 +394,7 @@ export default function VideoPlayer({
           // Flush any early arriving ICE candidates
           while (pendingViewerCandidates.length > 0) {
             const cand = pendingViewerCandidates.shift();
-            if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+            if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => { });
           }
 
           const answer = await pc.createAnswer();
@@ -615,7 +615,7 @@ export default function VideoPlayer({
       }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       } else if ((document as any).webkitExitFullscreen) {
         (document as any).webkitExitFullscreen();
       } else if ((document as any).mozCancelFullScreen) {
@@ -630,11 +630,11 @@ export default function VideoPlayer({
     setMuted(false);
     if (videoElementRef.current) {
       videoElementRef.current.muted = false;
-      videoElementRef.current.play().catch(() => {});
+      videoElementRef.current.play().catch(() => { });
     }
     if (audioElementRef.current) {
       audioElementRef.current.muted = false;
-      audioElementRef.current.play().catch(() => {});
+      audioElementRef.current.play().catch(() => { });
     }
   };
 
@@ -669,7 +669,7 @@ export default function VideoPlayer({
   useEffect(() => {
     if (userCamRef.current && userStream) {
       userCamRef.current.srcObject = userStream;
-      userCamRef.current.play().catch(() => {});
+      userCamRef.current.play().catch(() => { });
     }
   }, [userStream, userCamActive]);
 
@@ -710,9 +710,8 @@ export default function VideoPlayer({
           onPlaying={() => setHasRemoteVideo(true)}
           onLoadedData={() => setHasRemoteVideo(true)}
           onCanPlay={() => setHasRemoteVideo(true)}
-          className={`absolute inset-0 w-full h-full ${
-            videoFit === 'cover' ? 'object-cover' : 'object-contain'
-          } z-10`}
+          className={`absolute inset-0 w-full h-full ${videoFit === 'cover' ? 'object-cover' : 'object-contain'
+            } z-10`}
         />
         <audio ref={audioElementRef} autoPlay />
 
@@ -737,9 +736,8 @@ export default function VideoPlayer({
             ref={canvasRef}
             width={960}
             height={540}
-            className={`absolute inset-0 w-full h-full ${
-              videoFit === 'cover' ? 'object-cover' : 'object-contain'
-            } z-0`}
+            className={`absolute inset-0 w-full h-full ${videoFit === 'cover' ? 'object-cover' : 'object-contain'
+              } z-0`}
           />
         )}
 
@@ -772,11 +770,10 @@ export default function VideoPlayer({
                     e.stopPropagation();
                     toggleUserCam();
                   }}
-                  className={`p-1 rounded-md text-[9px] font-bold transition flex items-center gap-1 ${
-                    userCamActive
+                  className={`p-1 rounded-md text-[9px] font-bold transition flex items-center gap-1 ${userCamActive
                       ? 'bg-red-600/90 text-white hover:bg-red-700'
                       : 'bg-pink-600/90 text-white hover:bg-pink-700'
-                  }`}
+                    }`}
                   title={userCamActive ? 'Turn Off My Cam' : 'Broadcast My Cam'}
                 >
                   {userCamActive ? <CameraOff className="w-2.5 h-2.5" /> : <Camera className="w-2.5 h-2.5" />}
@@ -853,9 +850,8 @@ export default function VideoPlayer({
         {/* Bottom Controls Bar (Visible on Hover or Touch) */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`absolute bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent flex items-center justify-between gap-3 transition-opacity duration-200 z-20 ${
-            showControlsMobile ? 'opacity-100 pointer-events-auto' : 'opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto'
-          }`}
+          className={`absolute bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent flex items-center justify-between gap-3 transition-opacity duration-200 z-20 ${showControlsMobile ? 'opacity-100 pointer-events-auto' : 'opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto'
+            }`}
         >
           <div className="text-xs text-white font-bold truncate max-w-[140px] sm:max-w-xs shrink-0">
             {streamTitle}
@@ -894,9 +890,8 @@ export default function VideoPlayer({
               <button
                 type="button"
                 onClick={() => setAspectMode('AUTO')}
-                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === 'AUTO' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
-                }`}
+                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${aspectMode === 'AUTO' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
+                  }`}
                 title="Auto Proportional to Device"
               >
                 {isMobileDevice && isPortrait ? <Smartphone className="w-3 h-3 text-cyan-400" /> : <Laptop className="w-3 h-3 text-amber-400" />}
@@ -905,9 +900,8 @@ export default function VideoPlayer({
               <button
                 type="button"
                 onClick={() => setAspectMode('16:9')}
-                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === '16:9' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
-                }`}
+                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${aspectMode === '16:9' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
+                  }`}
                 title="Laptop 16:9"
               >
                 <Laptop className="w-3 h-3" />
@@ -916,9 +910,8 @@ export default function VideoPlayer({
               <button
                 type="button"
                 onClick={() => setAspectMode('9:16')}
-                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === '9:16' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
-                }`}
+                className={`px-2 py-1 rounded-lg flex items-center gap-1 transition ${aspectMode === '9:16' ? 'bg-brandPurple text-white' : 'text-gray-400 hover:text-white'
+                  }`}
                 title="Phone 9:16"
               >
                 <Smartphone className="w-3 h-3" />
@@ -930,11 +923,10 @@ export default function VideoPlayer({
             <button
               type="button"
               onClick={() => setVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
-              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1 ${
-                videoFit === 'cover'
+              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1 ${videoFit === 'cover'
                   ? 'bg-surfaceLight/80 border-white/10 text-gray-200 hover:text-white'
                   : 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
-              }`}
+                }`}
               title="Toggle between Full Frame (Fit) and Edge-to-Edge (Fill)"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -990,7 +982,7 @@ export default function VideoPlayer({
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({ id: overlayAd.id, event: 'click' }),
-                    }).catch(() => {});
+                    }).catch(() => { });
                   }}
                   className="px-3 py-1 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-[11px] font-bold flex items-center gap-1 hover:opacity-95 shadow"
                 >
@@ -1046,7 +1038,7 @@ export default function VideoPlayer({
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ id: preRollAd.id, event: 'click' }),
-                  }).catch(() => {});
+                  }).catch(() => { });
                 }}
                 className="px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white text-black text-xs font-black flex items-center gap-1.5 shadow-lg transition hover:scale-105"
               >
@@ -1100,11 +1092,10 @@ export default function VideoPlayer({
           <button
             type="button"
             onClick={() => setAspectMode('AUTO')}
-            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${
-              aspectMode === 'AUTO'
+            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${aspectMode === 'AUTO'
                 ? 'bg-brandPurple text-white shadow'
                 : 'bg-surfaceLight text-gray-300 hover:text-white border border-surfaceBorder'
-            }`}
+              }`}
           >
             {isMobileDevice && isPortrait ? <Smartphone className="w-3.5 h-3.5 text-cyan-400" /> : <Laptop className="w-3.5 h-3.5 text-amber-400" />}
             <span>Auto ({isMobileDevice && isPortrait ? 'Phone' : 'Laptop'})</span>
@@ -1113,11 +1104,10 @@ export default function VideoPlayer({
           <button
             type="button"
             onClick={() => setAspectMode('16:9')}
-            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${
-              aspectMode === '16:9'
+            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${aspectMode === '16:9'
                 ? 'bg-brandPurple text-white shadow'
                 : 'bg-surfaceLight text-gray-300 hover:text-white border border-surfaceBorder'
-            }`}
+              }`}
           >
             <Laptop className="w-3.5 h-3.5" />
             <span>16:9 (Laptop)</span>
@@ -1126,11 +1116,10 @@ export default function VideoPlayer({
           <button
             type="button"
             onClick={() => setAspectMode('9:16')}
-            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${
-              aspectMode === '9:16'
+            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold ${aspectMode === '9:16'
                 ? 'bg-brandPurple text-white shadow'
                 : 'bg-surfaceLight text-gray-300 hover:text-white border border-surfaceBorder'
-            }`}
+              }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
             <span>9:16 (Phone)</span>
@@ -1139,11 +1128,10 @@ export default function VideoPlayer({
           <button
             type="button"
             onClick={() => setVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
-            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold border ${
-              videoFit === 'cover'
+            className={`shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition font-semibold border ${videoFit === 'cover'
                 ? 'bg-surfaceLight text-gray-200 border-surfaceBorder hover:text-white'
                 : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-            }`}
+              }`}
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span>{videoFit === 'cover' ? 'Mode: Fill' : 'Mode: Fit'}</span>

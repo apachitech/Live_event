@@ -318,7 +318,7 @@ function ExploreSlidePlayer({
           // Flush any pending ICE candidates
           while (pendingExploreCandidates.length > 0) {
             const cand = pendingExploreCandidates.shift();
-            if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+            if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => { });
           }
 
           const answer = await pc.createAnswer();
@@ -554,9 +554,8 @@ function ExploreSlidePlayer({
         onPlaying={() => {
           if (isActive) setIsLoaded(true);
         }}
-        className={`absolute inset-0 w-full h-full object-cover z-10 transition-opacity duration-200 ${
-          isLoaded ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`absolute inset-0 w-full h-full object-cover z-10 transition-opacity duration-200 ${isLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
       />
 
       {/* Autoplay Blocked Interactivity Prompt */}
@@ -574,7 +573,7 @@ function ExploreSlidePlayer({
                     setAutoplayBlocked(false);
                     setIsLoaded(true);
                   })
-                  .catch(() => {});
+                  .catch(() => { });
               }
             }}
             className="px-6 py-3 rounded-2xl bg-gradient-to-r from-brandPurple to-pink-600 text-white font-extrabold text-sm shadow-2xl flex items-center gap-2 hover:scale-105 transition"
@@ -695,11 +694,10 @@ function ExploreSlidePlayer({
           className="flex flex-col items-center gap-1 text-white group cursor-pointer"
         >
           <div
-            className={`p-2.5 rounded-full backdrop-blur-md border border-white/10 transition hover:scale-110 ${
-              isLiked
+            className={`p-2.5 rounded-full backdrop-blur-md border border-white/10 transition hover:scale-110 ${isLiked
                 ? 'bg-pink-600 text-white scale-110 shadow-lg shadow-pink-500/40'
                 : 'bg-black/60 text-white'
-            }`}
+              }`}
           >
             <Heart className={`w-5 h-5 ${isLiked ? 'fill-current text-white' : ''}`} />
           </div>
@@ -787,7 +785,7 @@ function ExploreAdSlide({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: ad.id, event: 'impression' }),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [isActive, ad.id]);
 
@@ -796,7 +794,7 @@ function ExploreAdSlide({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: ad.id, event: 'click' }),
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   return (
@@ -850,8 +848,8 @@ export default function MobileExploreFeed() {
     contentRating === 'KIDS'
       ? KIDS_CATEGORIES
       : contentRating === 'GENERAL'
-      ? GENERAL_CATEGORIES
-      : ADULT_CATEGORIES;
+        ? GENERAL_CATEGORIES
+        : ADULT_CATEGORIES;
 
   const [streams, setStreams] = useState<ExploreStream[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -1084,9 +1082,9 @@ export default function MobileExploreFeed() {
     if (!video) return;
 
     if (document.pictureInPictureElement) {
-      document.exitPictureInPicture().catch(() => {});
+      document.exitPictureInPicture().catch(() => { });
     } else if (document.pictureInPictureEnabled) {
-      video.requestPictureInPicture().catch(() => {});
+      video.requestPictureInPicture().catch(() => { });
     }
   };
 
@@ -1126,11 +1124,10 @@ export default function MobileExploreFeed() {
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`shrink-0 px-3 py-1 rounded-xl text-[11px] font-bold transition ${
-                selectedCategory === cat
+              className={`shrink-0 px-3 py-1 rounded-xl text-[11px] font-bold transition ${selectedCategory === cat
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white hover:bg-white/10'
-              }`}
+                }`}
             >
               {cat}
             </button>
@@ -1141,9 +1138,8 @@ export default function MobileExploreFeed() {
         <div className="hidden lg:flex items-center gap-1 bg-black/40 backdrop-blur-md p-1 rounded-2xl border border-white/10 pointer-events-auto text-[11px] font-bold text-gray-300">
           <button
             onClick={() => setDesktopViewMode('portrait')}
-            className={`px-2 py-1 rounded-xl flex items-center gap-1 transition ${
-              desktopViewMode === 'portrait' ? 'bg-brandPurple text-white' : 'hover:text-white'
-            }`}
+            className={`px-2 py-1 rounded-xl flex items-center gap-1 transition ${desktopViewMode === 'portrait' ? 'bg-brandPurple text-white' : 'hover:text-white'
+              }`}
             title="Mobile Phone Vertical View (9:16)"
           >
             <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
@@ -1151,9 +1147,8 @@ export default function MobileExploreFeed() {
           </button>
           <button
             onClick={() => setDesktopViewMode('wide')}
-            className={`px-2 py-1 rounded-xl flex items-center gap-1 transition ${
-              desktopViewMode === 'wide' ? 'bg-brandPurple text-white' : 'hover:text-white'
-            }`}
+            className={`px-2 py-1 rounded-xl flex items-center gap-1 transition ${desktopViewMode === 'wide' ? 'bg-brandPurple text-white' : 'hover:text-white'
+              }`}
             title="Desktop Widescreen View (16:9)"
           >
             <Laptop className="w-3.5 h-3.5 text-amber-400" />
@@ -1192,11 +1187,10 @@ export default function MobileExploreFeed() {
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           onWheel={onWheel}
-          className={`relative w-full h-full transition-all duration-300 flex items-center justify-center overflow-hidden ${
-            desktopViewMode === 'portrait'
+          className={`relative w-full h-full transition-all duration-300 flex items-center justify-center overflow-hidden ${desktopViewMode === 'portrait'
               ? 'max-w-[440px] aspect-[9/16] sm:max-h-[92vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
               : 'max-w-4xl aspect-video sm:max-h-[85vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
-          }`}
+            }`}
         >
           {/* Vertical Slides Carousel Container */}
           <div className="absolute inset-0 w-full h-full overflow-hidden">
