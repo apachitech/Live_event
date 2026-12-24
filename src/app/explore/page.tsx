@@ -695,8 +695,8 @@ function ExploreSlidePlayer({
         >
           <div
             className={`p-2.5 rounded-full backdrop-blur-md border border-white/10 transition hover:scale-110 ${isLiked
-                ? 'bg-pink-600 text-white scale-110 shadow-lg shadow-pink-500/40'
-                : 'bg-black/60 text-white'
+              ? 'bg-pink-600 text-white scale-110 shadow-lg shadow-pink-500/40'
+              : 'bg-black/60 text-white'
               }`}
           >
             <Heart className={`w-5 h-5 ${isLiked ? 'fill-current text-white' : ''}`} />
@@ -1141,8 +1141,8 @@ export default function MobileExploreFeed() {
               key={cat}
               onClick={() => setSelectedCategory(cat)}
               className={`shrink-0 px-3 py-1 rounded-xl text-[11px] font-bold transition ${selectedCategory === cat
-                  ? 'bg-brandPurple text-white shadow'
-                  : 'text-gray-400 hover:text-white hover:bg-white/10'
+                ? 'bg-brandPurple text-white shadow'
+                : 'text-gray-400 hover:text-white hover:bg-white/10'
                 }`}
             >
               {cat}
@@ -1204,8 +1204,8 @@ export default function MobileExploreFeed() {
           onTouchEnd={onTouchEnd}
           onWheel={onWheel}
           className={`relative w-full h-full transition-all duration-300 flex items-center justify-center overflow-hidden ${desktopViewMode === 'portrait'
-              ? 'max-w-[440px] aspect-[9/16] sm:max-h-[92vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
-              : 'max-w-4xl aspect-video sm:max-h-[85vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
+            ? 'max-w-[440px] aspect-[9/16] sm:max-h-[92vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
+            : 'max-w-4xl aspect-video sm:max-h-[85vh] sm:rounded-3xl sm:border sm:border-surfaceBorder sm:shadow-2xl'
             }`}
         >
           {/* Vertical Slides Carousel Container */}

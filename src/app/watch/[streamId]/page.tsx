@@ -52,7 +52,7 @@ export default function WatchPage() {
         if (data.poll) setActivePoll(data.poll);
         else setActivePoll(null);
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -118,12 +118,12 @@ export default function WatchPage() {
         setStream((prev: any) =>
           prev
             ? {
-                ...prev,
-                streamer: {
-                  ...prev.streamer,
-                  tipMenus: payload.items,
-                },
-              }
+              ...prev,
+              streamer: {
+                ...prev.streamer,
+                tipMenus: payload.items,
+              },
+            }
             : prev
         );
       }
@@ -395,22 +395,20 @@ export default function WatchPage() {
             <div className="flex items-center gap-2 border-b border-surfaceBorder pb-2 overflow-x-auto no-scrollbar flex-nowrap touch-pan-x">
               <button
                 onClick={() => setActiveTab('menu')}
-                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
-                  activeTab === 'menu'
+                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${activeTab === 'menu'
                     ? 'bg-purple-600/20 text-purple-300 border border-purple-500/30'
                     : 'text-gray-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Tip Menu & Actions</span>
               </button>
               <button
                 onClick={() => setActiveTab('leaderboard')}
-                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
-                  activeTab === 'leaderboard'
+                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${activeTab === 'leaderboard'
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     : 'text-gray-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <Trophy className="w-3.5 h-3.5" />
                 <span>Top Supporters Leaderboard</span>

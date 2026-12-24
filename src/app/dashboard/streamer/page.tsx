@@ -44,8 +44,8 @@ export default function StreamerStudioPage() {
     contentRating === 'KIDS'
       ? KIDS_CATEGORIES
       : contentRating === 'GENERAL'
-      ? GENERAL_CATEGORIES
-      : ADULT_CATEGORIES;
+        ? GENERAL_CATEGORIES
+        : ADULT_CATEGORIES;
 
   useEffect(() => {
     HapticsManager.getInstance().setEnabled(!!isToysAllowed);
@@ -124,7 +124,7 @@ export default function StreamerStudioPage() {
             .then((pData) => {
               if (pData.poll) setActivePoll(pData.poll);
             })
-            .catch(() => {});
+            .catch(() => { });
 
           // Fetch existing tip menu items
           fetch(`/api/stream/${myStream.id}/tip-menu`)
@@ -132,10 +132,10 @@ export default function StreamerStudioPage() {
             .then((m) => {
               if (m.items) setTipMenuItems(m.items);
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [user]);
 
   // Socket connection for room coordination (keyed by stream?.id & user?.id to prevent reconnect loops)

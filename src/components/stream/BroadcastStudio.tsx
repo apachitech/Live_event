@@ -233,7 +233,7 @@ export default function BroadcastStudio({
         if (AudioCtx) {
           audioContext = new AudioCtx();
           if (audioContext.state === 'suspended') {
-            await audioContext.resume().catch(() => {});
+            await audioContext.resume().catch(() => { });
           }
 
           const source = audioContext.createMediaStreamSource(stream);
@@ -292,7 +292,7 @@ export default function BroadcastStudio({
         activeStream.getTracks().forEach((t) => t.stop());
       }
       if (audioContext && audioContext.state !== 'closed') {
-        audioContext.close().catch(() => {});
+        audioContext.close().catch(() => { });
       }
       cancelAnimationFrame(animFrame);
     };
@@ -305,7 +305,7 @@ export default function BroadcastStudio({
       if (video.srcObject !== mediaStream) {
         video.srcObject = mediaStream;
       }
-      video.play().catch(() => {});
+      video.play().catch(() => { });
     }
   }, [mediaStream, isVideoEnabled, sourceMode, isScreenSharing]);
 
@@ -322,17 +322,17 @@ export default function BroadcastStudio({
       hls.loadSource(externalUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {});
+        video.play().catch(() => { });
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal && video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = externalUrl;
-          video.play().catch(() => {});
+          video.play().catch(() => { });
         }
       });
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = externalUrl;
-      const onLoaded = () => video.play().catch(() => {});
+      const onLoaded = () => video.play().catch(() => { });
       video.addEventListener('loadedmetadata', onLoaded, { once: true });
       if (video.readyState >= 1) onLoaded();
     } else {
@@ -340,7 +340,7 @@ export default function BroadcastStudio({
         video.src = externalUrl;
       }
       video.loop = true;
-      video.play().catch(() => {});
+      video.play().catch(() => { });
     }
 
     return () => {
@@ -405,7 +405,7 @@ export default function BroadcastStudio({
         setIsVideoEnabled(true);
         if (videoPreviewRef.current) {
           videoPreviewRef.current.srcObject = simStream;
-          videoPreviewRef.current.play().catch(() => {});
+          videoPreviewRef.current.play().catch(() => { });
         }
       }
     } catch (e: any) {
@@ -664,7 +664,7 @@ export default function BroadcastStudio({
           // Flush any pending ICE candidates queued before remote description was set
           const queued = pendingCandidates.get(viewerSocketId) || [];
           for (const cand of queued) {
-            await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+            await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => { });
           }
           pendingCandidates.delete(viewerSocketId);
         } catch (err) {
@@ -711,7 +711,7 @@ export default function BroadcastStudio({
           if (data.stream.externalStreamUrl) setExternalUrl(data.stream.externalStreamUrl);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [streamId]);
 
   // External stream HLS preview
@@ -726,12 +726,12 @@ export default function BroadcastStudio({
         hls.loadSource(externalUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => {});
+          video.play().catch(() => { });
         });
       } else {
         video.src = externalUrl;
         video.loop = true;
-        video.play().catch(() => {});
+        video.play().catch(() => { });
       }
 
       return () => {
@@ -848,11 +848,10 @@ export default function BroadcastStudio({
           <div className="shrink-0 flex items-center p-0.5 rounded-xl bg-surfaceLight border border-surfaceBorder text-xs font-semibold">
             <button
               onClick={() => handleSaveSource('WEBRTC')}
-              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                sourceMode === 'WEBRTC'
+              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${sourceMode === 'WEBRTC'
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               <Video className="w-3.5 h-3.5" />
               <span>Camera & Mic</span>
@@ -863,11 +862,10 @@ export default function BroadcastStudio({
                 fetchIngress();
                 handleSaveSource('RTMP');
               }}
-              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                sourceMode === 'RTMP'
+              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${sourceMode === 'RTMP'
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               <Radio className="w-3.5 h-3.5" />
               <span>OBS / RTMP</span>
@@ -875,11 +873,10 @@ export default function BroadcastStudio({
 
             <button
               onClick={() => handleSaveSource('EXTERNAL_EMBED')}
-              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                sourceMode === 'EXTERNAL_EMBED'
+              className={`shrink-0 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${sourceMode === 'EXTERNAL_EMBED'
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               <Globe className="w-3.5 h-3.5 text-cyan-400" />
               <span>External Feed</span>
@@ -959,13 +956,11 @@ export default function BroadcastStudio({
               webkit-playsinline="true"
               x5-playsinline="true"
               muted
-              className={`${videoFit === 'cover' ? 'object-cover' : 'object-contain'} transition-all duration-300 ${
-                isScreenSharing
+              className={`${videoFit === 'cover' ? 'object-cover' : 'object-contain'} transition-all duration-300 ${isScreenSharing
                   ? 'absolute bottom-3 right-3 sm:bottom-4 sm:right-4 w-32 h-18 sm:w-48 sm:h-28 rounded-xl border-2 border-brandPurple shadow-2xl z-20'
                   : 'absolute inset-0 w-full h-full'
-              } ${!isVideoEnabled || permissionError ? 'hidden' : 'block'} ${
-                isMirrored ? '-scale-x-100' : ''
-              } ${filterStyles[selectedFilter]}`}
+                } ${!isVideoEnabled || permissionError ? 'hidden' : 'block'} ${isMirrored ? '-scale-x-100' : ''
+                } ${filterStyles[selectedFilter]}`}
             />
 
             {/* Fallback Screen when Video Disabled or No Camera */}
@@ -1049,9 +1044,8 @@ export default function BroadcastStudio({
         <div className="absolute top-2.5 sm:top-4 left-2.5 sm:left-4 right-2.5 sm:right-4 flex items-center justify-between gap-2 pointer-events-none z-30">
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 flex-nowrap touch-pan-x max-w-[55%] sm:max-w-none">
             <span
-              className={`shrink-0 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg ${
-                isLive ? 'bg-red-600 text-white' : 'bg-gray-800/80 text-gray-300 border border-white/10'
-              }`}
+              className={`shrink-0 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg ${isLive ? 'bg-red-600 text-white' : 'bg-gray-800/80 text-gray-300 border border-white/10'
+                }`}
             >
               <Radio className={`w-3 h-3 ${isLive ? 'animate-ping' : ''}`} />
               {isLive ? '🔴 ON AIR' : '⚪ READY TO BROADCAST'}
@@ -1181,33 +1175,29 @@ export default function BroadcastStudio({
             <div className="grid grid-cols-2 gap-2 text-xs font-bold">
               <button
                 onClick={() => playSfx('airhorn')}
-                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-amber-500 text-amber-400 flex items-center gap-1.5 transition ${
-                  activeSfx === 'airhorn' ? 'scale-105 border-amber-400 bg-amber-500/20' : ''
-                }`}
+                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-amber-500 text-amber-400 flex items-center gap-1.5 transition ${activeSfx === 'airhorn' ? 'scale-105 border-amber-400 bg-amber-500/20' : ''
+                  }`}
               >
                 <span>🎺 Airhorn</span>
               </button>
               <button
                 onClick={() => playSfx('coin')}
-                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-yellow-400 text-yellow-300 flex items-center gap-1.5 transition ${
-                  activeSfx === 'coin' ? 'scale-105 border-yellow-400 bg-yellow-500/20' : ''
-                }`}
+                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-yellow-400 text-yellow-300 flex items-center gap-1.5 transition ${activeSfx === 'coin' ? 'scale-105 border-yellow-400 bg-yellow-500/20' : ''
+                  }`}
               >
                 <span>🪙 Tip Chime</span>
               </button>
               <button
                 onClick={() => playSfx('victory')}
-                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-purple-400 text-purple-300 flex items-center gap-1.5 transition ${
-                  activeSfx === 'victory' ? 'scale-105 border-purple-400 bg-purple-500/20' : ''
-                }`}
+                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-purple-400 text-purple-300 flex items-center gap-1.5 transition ${activeSfx === 'victory' ? 'scale-105 border-purple-400 bg-purple-500/20' : ''
+                  }`}
               >
                 <span>🏆 Victory</span>
               </button>
               <button
                 onClick={() => playSfx('bass')}
-                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-pink-400 text-pink-300 flex items-center gap-1.5 transition ${
-                  activeSfx === 'bass' ? 'scale-105 border-pink-400 bg-pink-500/20' : ''
-                }`}
+                className={`px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder hover:border-pink-400 text-pink-300 flex items-center gap-1.5 transition ${activeSfx === 'bass' ? 'scale-105 border-pink-400 bg-pink-500/20' : ''
+                  }`}
               >
                 <span>💣 Bass Drop</span>
               </button>
@@ -1278,11 +1268,10 @@ export default function BroadcastStudio({
             {/* Screen Share Button */}
             <button
               onClick={toggleScreenShare}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                isScreenSharing
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${isScreenSharing
                   ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20'
                   : 'bg-surfaceLight hover:bg-surfaceBorder text-gray-300 border border-surfaceBorder'
-              }`}
+                }`}
             >
               {isScreenSharing ? <MonitorOff className="w-3.5 h-3.5" /> : <Monitor className="w-3.5 h-3.5 text-blue-400" />}
               <span>{isScreenSharing ? 'Stop Share' : 'Share Screen'}</span>
@@ -1291,11 +1280,10 @@ export default function BroadcastStudio({
             {/* Video Mute Toggle */}
             <button
               onClick={toggleVideo}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                isVideoEnabled
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${isVideoEnabled
                   ? 'bg-surfaceLight hover:bg-surfaceBorder text-white border border-surfaceBorder'
                   : 'bg-red-500/20 text-red-400 border border-red-500/30'
-              }`}
+                }`}
             >
               {isVideoEnabled ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
               <span>{isVideoEnabled ? 'Video On' : 'Video Off'}</span>
@@ -1304,11 +1292,10 @@ export default function BroadcastStudio({
             {/* Audio Mute Toggle */}
             <button
               onClick={toggleAudio}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                isAudioEnabled
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${isAudioEnabled
                   ? 'bg-surfaceLight hover:bg-surfaceBorder text-white border border-surfaceBorder'
                   : 'bg-red-500/20 text-red-400 border border-red-500/30'
-              }`}
+                }`}
             >
               {isAudioEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
               <span>{isAudioEnabled ? 'Mic On' : 'Muted'}</span>
@@ -1317,11 +1304,10 @@ export default function BroadcastStudio({
             {/* Mirror Toggle */}
             <button
               onClick={() => setIsMirrored(!isMirrored)}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                isMirrored
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${isMirrored
                   ? 'bg-purple-600/20 border-purple-500/40 text-purple-300'
                   : 'bg-surfaceLight border-surfaceBorder text-gray-300 hover:text-white'
-              }`}
+                }`}
               title="Mirror camera preview horizontally"
             >
               <span>Mirror {isMirrored ? '✓' : ''}</span>
@@ -1331,11 +1317,10 @@ export default function BroadcastStudio({
             <button
               type="button"
               onClick={() => setShowFilterMenu(!showFilterMenu)}
-              className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-                showFilterMenu
+              className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${showFilterMenu
                   ? 'bg-brandPurple/20 border-brandPurple/50 text-white'
                   : 'bg-surfaceLight hover:bg-surfaceBorder border-surfaceBorder text-gray-300 hover:text-white'
-              }`}
+                }`}
             >
               <Sliders className="w-3.5 h-3.5 text-brandPurple" />
               <span>Filter: {selectedFilter}</span>
@@ -1346,11 +1331,10 @@ export default function BroadcastStudio({
               <button
                 type="button"
                 onClick={() => setAspectMode('AUTO')}
-                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === 'AUTO'
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${aspectMode === 'AUTO'
                     ? 'bg-brandPurple text-white shadow'
                     : 'text-gray-400 hover:text-white'
-                }`}
+                  }`}
                 title="Auto Proportional to Device (Phone or Laptop)"
               >
                 {isMobileDevice && isPortrait ? (
@@ -1364,11 +1348,10 @@ export default function BroadcastStudio({
               <button
                 type="button"
                 onClick={() => setAspectMode('16:9')}
-                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === '16:9'
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${aspectMode === '16:9'
                     ? 'bg-brandPurple text-white shadow'
                     : 'text-gray-400 hover:text-white'
-                }`}
+                  }`}
                 title="Laptop & Desktop Widescreen 16:9"
               >
                 <Laptop className="w-3.5 h-3.5" />
@@ -1378,11 +1361,10 @@ export default function BroadcastStudio({
               <button
                 type="button"
                 onClick={() => setAspectMode('9:16')}
-                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${
-                  aspectMode === '9:16'
+                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition ${aspectMode === '9:16'
                     ? 'bg-brandPurple text-white shadow'
                     : 'text-gray-400 hover:text-white'
-                }`}
+                  }`}
                 title="Mobile Phone Vertical 9:16"
               >
                 <Smartphone className="w-3.5 h-3.5" />
@@ -1394,11 +1376,10 @@ export default function BroadcastStudio({
             <button
               type="button"
               onClick={() => setVideoFit(videoFit === 'cover' ? 'contain' : 'cover')}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
-                videoFit === 'cover'
+              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${videoFit === 'cover'
                   ? 'bg-surfaceLight border-surfaceBorder text-gray-300 hover:text-white'
                   : 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
-              }`}
+                }`}
               title="Toggle between Fill Screen (Cover) and Full Frame (Contain)"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -1436,11 +1417,10 @@ export default function BroadcastStudio({
                   setSelectedFilter(f);
                   setShowFilterMenu(false);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs capitalize transition border ${
-                  selectedFilter === f
+                className={`px-3 py-1.5 rounded-lg text-xs capitalize transition border ${selectedFilter === f
                     ? 'bg-brandPurple border-brandPurple text-white font-bold shadow'
                     : 'bg-surfaceLight border-surfaceBorder text-gray-300 hover:bg-surfaceBorder hover:text-white'
-                }`}
+                  }`}
               >
                 {f}
               </button>

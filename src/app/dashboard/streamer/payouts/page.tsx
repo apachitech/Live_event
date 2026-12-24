@@ -66,7 +66,7 @@ export default function StreamerPayoutsPage() {
       if (res.ok && data.payouts) {
         setPayouts(data.payouts);
       }
-    } catch {}
+    } catch { }
   };
 
   const fetchKycStatus = async () => {
@@ -88,7 +88,7 @@ export default function StreamerPayoutsPage() {
           }));
         }
       }
-    } catch {}
+    } catch { }
   };
 
   useEffect(() => {
@@ -453,8 +453,8 @@ export default function StreamerPayoutsPage() {
               {payoutMethod.startsWith('CRYPTO_')
                 ? `Recipient ${payoutMethod.replace('CRYPTO_', '').replace('_', ' ')} Wallet Address`
                 : payoutMethod === 'VAULTPAY_CARD'
-                ? 'Recipient VaultPay Virtual Card Number (16 digits) or Phone'
-                : 'Recipient Account Email / Identifier'}
+                  ? 'Recipient VaultPay Virtual Card Number (16 digits) or Phone'
+                  : 'Recipient Account Email / Identifier'}
             </label>
             <input
               type="text"
@@ -464,14 +464,14 @@ export default function StreamerPayoutsPage() {
                 payoutMethod === 'VAULTPAY_CARD'
                   ? 'e.g. 4111 2222 3333 4444 or registered VaultPay phone'
                   : payoutMethod.includes('TRC20')
-                  ? 'e.g. TNPeeaaTKFSLt2qW6yR4F26zX5h5cW64r7 (TRON address)'
-                  : payoutMethod.includes('ERC20') || payoutMethod === 'CRYPTO_ETH'
-                  ? 'e.g. 0x71C836472dC91C800A61AC92281BC4502d93e824 (Ethereum address)'
-                  : payoutMethod === 'CRYPTO_BTC'
-                  ? 'e.g. bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh (Bitcoin address)'
-                  : payoutMethod === 'CRYPTO_SOL'
-                  ? 'e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU (Solana address)'
-                  : 'e.g. payout@streamer.com or bank routing ID'
+                    ? 'e.g. TNPeeaaTKFSLt2qW6yR4F26zX5h5cW64r7 (TRON address)'
+                    : payoutMethod.includes('ERC20') || payoutMethod === 'CRYPTO_ETH'
+                      ? 'e.g. 0x71C836472dC91C800A61AC92281BC4502d93e824 (Ethereum address)'
+                      : payoutMethod === 'CRYPTO_BTC'
+                        ? 'e.g. bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh (Bitcoin address)'
+                        : payoutMethod === 'CRYPTO_SOL'
+                          ? 'e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU (Solana address)'
+                          : 'e.g. payout@streamer.com or bank routing ID'
               }
               value={accountEmail}
               onChange={(e) => setAccountEmail(e.target.value)}
@@ -489,8 +489,8 @@ export default function StreamerPayoutsPage() {
               {!isKycVerified
                 ? 'KYC Verification Required to Cashout'
                 : loading
-                ? 'Submitting Request...'
-                : `Submit Payout Request ($${estimatedUSD})`}
+                  ? 'Submitting Request...'
+                  : `Submit Payout Request ($${estimatedUSD})`}
             </span>
           </button>
         </form>
@@ -678,13 +678,12 @@ export default function StreamerPayoutsPage() {
                     <td className="py-3 font-bold text-tokenGold">{p.tokensDeducted} 🪙</td>
                     <td className="py-3 font-bold text-emerald-400">${(p.payoutAmountCents / 100).toFixed(2)}</td>
                     <td className="py-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                        p.status === 'COMPLETED'
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${p.status === 'COMPLETED'
                           ? 'bg-emerald-500/20 text-emerald-400'
                           : p.status === 'REJECTED'
-                          ? 'bg-red-500/20 text-red-400'
-                          : 'bg-amber-500/20 text-amber-400'
-                      }`}>
+                            ? 'bg-red-500/20 text-red-400'
+                            : 'bg-amber-500/20 text-amber-400'
+                        }`}>
                         {p.status}
                       </span>
                     </td>

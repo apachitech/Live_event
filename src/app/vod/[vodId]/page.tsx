@@ -77,22 +77,22 @@ export default function SingleVodWatchPage() {
       hls.loadSource(vod.videoUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {});
+        video.play().catch(() => { });
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal && video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = vod.videoUrl;
-          video.play().catch(() => {});
+          video.play().catch(() => { });
         }
       });
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = vod.videoUrl;
-      const onLoaded = () => video.play().catch(() => {});
+      const onLoaded = () => video.play().catch(() => { });
       video.addEventListener('loadedmetadata', onLoaded, { once: true });
       if (video.readyState >= 1) onLoaded();
     } else {
       video.src = vod.videoUrl;
-      video.play().catch(() => {});
+      video.play().catch(() => { });
     }
 
     return () => {

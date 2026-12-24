@@ -156,31 +156,28 @@ export default function VodsDirectoryPage() {
           <div className="flex items-center gap-2 p-1 rounded-xl bg-surfaceLight border border-surfaceBorder text-xs font-semibold">
             <button
               onClick={() => setFilterType('all')}
-              className={`px-3 py-1.5 rounded-lg transition ${
-                filterType === 'all'
+              className={`px-3 py-1.5 rounded-lg transition ${filterType === 'all'
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               All Recordings
             </button>
             <button
               onClick={() => setFilterType('free')}
-              className={`px-3 py-1.5 rounded-lg transition ${
-                filterType === 'free'
+              className={`px-3 py-1.5 rounded-lg transition ${filterType === 'free'
                   ? 'bg-brandPurple text-white shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               Free Replays
             </button>
             <button
               onClick={() => setFilterType('ppv')}
-              className={`px-3 py-1.5 rounded-lg flex items-center gap-1 transition ${
-                filterType === 'ppv'
+              className={`px-3 py-1.5 rounded-lg flex items-center gap-1 transition ${filterType === 'ppv'
                   ? 'bg-amber-500 text-black font-extrabold shadow'
                   : 'text-gray-400 hover:text-white'
-              }`}
+                }`}
             >
               <Coins className="w-3.5 h-3.5" />
               <span>Pay-Per-View</span>
