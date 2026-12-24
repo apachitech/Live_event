@@ -29,6 +29,11 @@ import {
   Search,
   Filter,
   Coins,
+  ArrowUp,
+  ArrowDown,
+  Check,
+  Sliders,
+  X,
 } from 'lucide-react';
 
 export type AdPlacementType =
@@ -140,6 +145,11 @@ export default function AdminAdvertisementsPage() {
   const [tokenPriceInput, setTokenPriceInput] = useState<string>('50');
   const [savingPrice, setSavingPrice] = useState(false);
 
+  // Admin Pre-Roll Ad Count & Ordered Selection State
+  const [maxPreRollAds, setMaxPreRollAds] = useState<number>(1);
+  const [selectedPreRollAdIds, setSelectedPreRollAdIds] = useState<string[]>([]);
+  const [savingPreRollConfig, setSavingPreRollConfig] = useState(false);
+
   // Modals
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -179,11 +189,78 @@ export default function AdminAdvertisementsPage() {
           setTokenPrice(data.publishPriceTokens);
           setTokenPriceInput(String(data.publishPriceTokens));
         }
+        if (data.preRollConfig) {
+          setMaxPreRollAds(
+            typeof data.preRollConfig.maxAdsToPlay === 'number'
+              ? data.preRollConfig.maxAdsToPlay
+              : 1
+          );
+          setSelectedPreRollAdIds(
+            Array.isArray(data.preRollConfig.selectedAdIds)
+              ? data.preRollConfig.selectedAdIds
+              : []
+          );
+        }
       }
     } catch {
       showNotice('error', 'Failed to load advertisements');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const toggleSelectPreRollAd = (adId: string) => {
+    setSelectedPreRollAdIds((prev) =>
+      prev.includes(adId) ? prev.filter((id) => id !== adId) : [...prev, adId]
+    );
+  };
+
+  const moveSelectedPreRollAd = (index: number, direction: 'up' | 'down') => {
+    setSelectedPreRollAdIds((prev) => {
+      const targetIdx = direction === 'up' ? index - 1 : index + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[targetIdx];
+      copy[targetIdx] = temp;
+      return copy;
+    });
+  };
+
+  const handleSavePreRollConfig = async () => {
+    const count = Number.isNaN(maxPreRollAds) ? 0 : Math.max(0, Math.min(10, maxPreRollAds));
+    setSavingPreRollConfig(true);
+    try {
+      const res = await fetch('/api/admin/advertisements', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          preRollConfig: {
+            maxAdsToPlay: count,
+            selectedAdIds: selectedPreRollAdIds,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMaxPreRollAds(data.preRollConfig.maxAdsToPlay);
+        setSelectedPreRollAdIds(data.preRollConfig.selectedAdIds);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ads_updated', { detail: { placement: 'PRE_ROLL' } }));
+        }
+        showNotice(
+          'success',
+          data.preRollConfig.maxAdsToPlay === 0
+            ? 'Pre-roll ads disabled for free VODs and live streams.'
+            : `Pre-roll lineup saved! Up to ${data.preRollConfig.maxAdsToPlay} ad(s) will play in sequence.`
+        );
+      } else {
+        showNotice('error', data.error || 'Failed to save pre-roll lineup');
+      }
+    } catch (err: any) {
+      showNotice('error', err.message || 'Network error');
+    } finally {
+      setSavingPreRollConfig(false);
     }
   };
 
@@ -564,6 +641,283 @@ export default function AdminAdvertisementsPage() {
           </button>
         </form>
       </div>
+
+      {/* Admin Pre-Roll Ad Count & Selection Panel */}
+      {(() => {
+        const preRollAds = ads.filter((a) => a.placement === 'PRE_ROLL');
+        const selectedPreRollObjects = selectedPreRollAdIds
+          .map((id) => preRollAds.find((a) => a.id === id))
+          .filter((a): a is Advertisement => Boolean(a));
+        const activeSelectedCount = selectedPreRollObjects.filter((a) => a.active).length;
+
+        return (
+          <div className="p-5 rounded-2xl glass-panel border border-pink-500/30 bg-gradient-to-r from-pink-950/20 via-surface/70 to-purple-950/20 space-y-5 shadow-lg">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-surfaceBorder/70">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-pink-500/20 border border-pink-500/30 flex items-center justify-center shrink-0 text-pink-400">
+                  <Sliders className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-white">
+                      Pre-Roll Ad Count &amp; Selection (Free VODs &amp; Live Streams)
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                        maxPreRollAds === 0
+                          ? 'bg-gray-700/60 text-gray-300 border-gray-600'
+                          : 'bg-pink-500/20 text-pink-300 border-pink-500/30'
+                      }`}
+                    >
+                      {maxPreRollAds === 0
+                        ? 'Pre-Roll Disabled (0 Ads)'
+                        : `Playing up to ${maxPreRollAds} ${maxPreRollAds === 1 ? 'ad' : 'ads'} in sequence`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    Determine how many pre-roll ads play sequentially before free VODs and live streams, and choose the exact ads &amp; playback order.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {selectedPreRollAdIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPreRollAdIds([])}
+                    className="px-3 py-2 rounded-xl bg-surfaceLight hover:bg-surfaceBorder text-gray-300 text-xs font-bold transition"
+                  >
+                    Clear Selection (Use Latest)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSavePreRollConfig}
+                  disabled={savingPreRollConfig}
+                  className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-black text-white flex items-center gap-1.5 shadow disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{savingPreRollConfig ? 'Saving Lineup...' : 'Save Pre-Roll Lineup'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Step 1: How Many Ads Play */}
+              <div className="lg:col-span-4 space-y-3 p-4 rounded-xl bg-black/30 border border-surfaceBorder">
+                <label className="block text-xs font-black text-white uppercase tracking-wider">
+                  1. How many ads play per viewer?
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setMaxPreRollAds(num)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black border transition ${
+                        maxPreRollAds === num
+                          ? 'bg-pink-600 border-pink-400 text-white shadow'
+                          : 'bg-surfaceLight border-surfaceBorder text-gray-300 hover:text-white hover:border-gray-500'
+                      }`}
+                    >
+                      {num === 0 ? '0 (Off)' : num}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-[11px] text-gray-400">Custom (0–10):</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={maxPreRollAds}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setMaxPreRollAds(Number.isNaN(val) ? 0 : Math.max(0, Math.min(10, val)));
+                    }}
+                    className="w-20 px-2.5 py-1.5 rounded-lg bg-surfaceLight border border-surfaceBorder text-white text-xs font-black focus:outline-none focus:border-pink-400"
+                  />
+                </div>
+                <p className="text-[11px] text-gray-400 leading-relaxed">
+                  {selectedPreRollAdIds.length === 0
+                    ? 'No specific ads selected — the platform will automatically play the newest active PRE_ROLL ads up to your count.'
+                    : `${activeSelectedCount} active selected ad(s) ready. Viewers will see them in the exact order on the right.`}
+                </p>
+                {maxPreRollAds > 0 && selectedPreRollObjects.length > maxPreRollAds && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">
+                    You selected {selectedPreRollObjects.length} ads, and the first {maxPreRollAds} active ad(s) will play based on your count.
+                  </div>
+                )}
+              </div>
+
+              {/* Step 2: Select & Order Pre-Roll Ads */}
+              <div className="lg:col-span-8 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-black text-white uppercase tracking-wider">
+                    2. Choose which Pre-Roll ads play &amp; order ({preRollAds.length} available)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openCreateModal();
+                      setPlacement('PRE_ROLL');
+                      setMediaType('VIDEO');
+                    }}
+                    className="text-[11px] font-bold text-pink-400 hover:text-pink-300 hover:underline flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add Pre-Roll Ad</span>
+                  </button>
+                </div>
+
+                {preRollAds.length === 0 ? (
+                  <div className="p-6 rounded-xl bg-black/30 border border-dashed border-surfaceBorder text-center space-y-2">
+                    <p className="text-xs text-gray-400">
+                      No <span className="font-mono text-pink-300">PRE_ROLL</span> ads created yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openCreateModal();
+                        setPlacement('PRE_ROLL');
+                        setMediaType('VIDEO');
+                      }}
+                      className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-bold text-white"
+                    >
+                      Create First Pre-Roll Ad
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* Available Pre-Roll Ads Picker */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                      {preRollAds.map((ad) => {
+                        const orderIdx = selectedPreRollAdIds.indexOf(ad.id);
+                        const isSelected = orderIdx >= 0;
+
+                        return (
+                          <button
+                            key={ad.id}
+                            type="button"
+                            onClick={() => toggleSelectPreRollAd(ad.id)}
+                            className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition ${
+                              isSelected
+                                ? 'bg-pink-600/20 border-pink-500 text-white shadow'
+                                : 'bg-surfaceLight/50 border-surfaceBorder text-gray-300 hover:border-gray-500'
+                            }`}
+                          >
+                            <div
+                              className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-[10px] font-black border ${
+                                isSelected
+                                  ? 'bg-pink-500 border-pink-300 text-white'
+                                  : 'bg-black/40 border-surfaceBorder text-gray-500'
+                              }`}
+                            >
+                              {isSelected ? `#${orderIdx + 1}` : '+'}
+                            </div>
+
+                            <div className="w-12 h-8 rounded-md overflow-hidden bg-black border border-white/10 shrink-0">
+                              <img
+                                src={ad.imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=200'}
+                                alt={ad.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-bold truncate">{ad.title}</div>
+                              <div className="flex items-center gap-1.5 text-[9px] mt-0.5">
+                                <span className="text-gray-400">
+                                  {ad.mediaType} • {ad.durationSeconds || 15}s
+                                </span>
+                                <span
+                                  className={
+                                    ad.active ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'
+                                  }
+                                >
+                                  {ad.active ? 'Active' : 'Paused'}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Ordered Playback Queue Preview */}
+                    {selectedPreRollObjects.length > 0 && (
+                      <div className="p-3 rounded-xl bg-black/40 border border-pink-500/20 space-y-2">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-pink-300">
+                          Selected Playback Order (Drag-free reorder)
+                        </div>
+                        <div className="space-y-1.5">
+                          {selectedPreRollObjects.map((ad, idx) => {
+                            const willPlay = maxPreRollAds > 0 && ad.active && idx < maxPreRollAds;
+                            return (
+                              <div
+                                key={ad.id}
+                                className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-xs ${
+                                  willPlay
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-white'
+                                    : 'bg-surfaceLight/40 border-surfaceBorder text-gray-400'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono font-black text-pink-400 shrink-0">#{idx + 1}</span>
+                                  <span className="truncate font-semibold">{ad.title}</span>
+                                  {!ad.active && (
+                                    <span className="shrink-0 text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">
+                                      Paused (skipped)
+                                    </span>
+                                  )}
+                                  {ad.active && idx >= maxPreRollAds && (
+                                    <span className="shrink-0 text-[9px] px-1.5 py-0.2 rounded bg-gray-700 text-gray-300 font-bold">
+                                      Over limit
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => moveSelectedPreRollAd(idx, 'up')}
+                                    className="p-1 rounded hover:bg-white/10 disabled:opacity-30"
+                                    title="Move up"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === selectedPreRollObjects.length - 1}
+                                    onClick={() => moveSelectedPreRollAd(idx, 'down')}
+                                    className="p-1 rounded hover:bg-white/10 disabled:opacity-30"
+                                    title="Move down"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleSelectPreRollAd(ad.id)}
+                                    className="p-1 rounded hover:bg-red-500/20 text-gray-400 hover:text-red-400"
+                                    title="Remove from lineup"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">

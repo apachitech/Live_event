@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Room, RoomEvent, RemoteTrack } from 'livekit-client';
 import { io, Socket } from 'socket.io-client';
 import Hls from 'hls.js';
@@ -57,14 +57,33 @@ export default function VideoPlayer({
   const [videoFit, setVideoFit] = useState<'cover' | 'contain'>('contain');
   const [showControlsMobile, setShowControlsMobile] = useState(false);
 
-  // Advertisement states (Pre-Roll Video Ads & Lower-Third Player Overlays)
-  const [preRollAd, setPreRollAd] = useState<any | null>(null);
+  // Advertisement states (Admin-controlled Pre-Roll Ad Queue & Lower-Third Player Overlays)
+  const [preRollQueue, setPreRollQueue] = useState<any[]>([]);
+  const [preRollIndex, setPreRollIndex] = useState(0);
   const [preRollActive, setPreRollActive] = useState(false);
   const [preRollTimeLeft, setPreRollTimeLeft] = useState(15);
   const [skipCountdown, setSkipCountdown] = useState(5);
   const [canSkip, setCanSkip] = useState(false);
   const [preRollVideoError, setPreRollVideoError] = useState(false);
   const preRollVideoRef = useRef<HTMLVideoElement>(null);
+  const preRollAdvanceRef = useRef<() => void>(() => {});
+  const preRollImpressedRef = useRef<string | null>(null);
+  const preRollAd = preRollQueue[preRollIndex] || null;
+
+  const advancePreRoll = useCallback(() => {
+    setPreRollVideoError(false);
+    setPreRollIndex((prevIdx) => {
+      if (prevIdx + 1 < preRollQueue.length) {
+        return prevIdx + 1;
+      }
+      setPreRollActive(false);
+      return prevIdx;
+    });
+  }, [preRollQueue.length]);
+
+  useEffect(() => {
+    preRollAdvanceRef.current = advancePreRoll;
+  }, [advancePreRoll]);
 
   const [overlayAd, setOverlayAd] = useState<any | null>(null);
   const [overlayDismissed, setOverlayDismissed] = useState(false);
@@ -72,27 +91,18 @@ export default function VideoPlayer({
   // Fetch Pre-roll and Player Overlay ads
   useEffect(() => {
     const loadPreRoll = () => {
+      preRollImpressedRef.current = null;
       fetch(`/api/ads/public?placement=PRE_ROLL&_t=${Date.now()}`, { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
           if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
-            const chosen = data.ads[0];
-            setPreRollAd(chosen);
+            setPreRollQueue(data.ads);
+            setPreRollIndex(0);
             setPreRollVideoError(false);
             setPreRollActive(true);
-            const duration = chosen.durationSeconds || 15;
-            const skipOffset = chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null ? chosen.skipOffsetSeconds : 5;
-            setPreRollTimeLeft(duration);
-            setSkipCountdown(skipOffset);
-            setCanSkip(skipOffset === 0);
-
-            fetch('/api/ads/public', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-            }).catch(() => { });
           } else {
-            setPreRollAd(null);
+            setPreRollQueue([]);
+            setPreRollIndex(0);
             setPreRollActive(false);
           }
         })
@@ -137,6 +147,30 @@ export default function VideoPlayer({
       window.removeEventListener('ads_updated', handleAdsUpdated);
     };
   }, [streamId]);
+
+  // Configure timers & log impression for the active ad in the Pre-Roll queue
+  useEffect(() => {
+    if (!preRollActive || !preRollAd) return;
+    const duration = Math.max(5, Number(preRollAd.durationSeconds) || 15);
+    const skipOffset =
+      preRollAd.skipOffsetSeconds !== undefined && preRollAd.skipOffsetSeconds !== null
+        ? Math.max(0, Number(preRollAd.skipOffsetSeconds))
+        : 5;
+    setPreRollTimeLeft(duration);
+    setSkipCountdown(skipOffset);
+    setCanSkip(skipOffset === 0);
+    setPreRollVideoError(false);
+
+    const impKey = `${preRollIndex}:${preRollAd.id}`;
+    if (preRollImpressedRef.current !== impKey) {
+      preRollImpressedRef.current = impKey;
+      fetch('/api/ads/public', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: preRollAd.id, event: 'impression' }),
+      }).catch(() => { });
+    }
+  }, [preRollActive, preRollIndex, preRollAd]);
 
   // Initialize Pre-Roll Video (HLS .m3u8 + MP4/WebM)
   useEffect(() => {
@@ -185,11 +219,11 @@ export default function VideoPlayer({
 
   // Pre-roll countdown timer
   useEffect(() => {
-    if (!preRollActive) return;
+    if (!preRollActive || !preRollAd) return;
     const interval = setInterval(() => {
       setPreRollTimeLeft((prev) => {
         if (prev <= 1) {
-          setPreRollActive(false);
+          preRollAdvanceRef.current();
           return 0;
         }
         return prev - 1;
@@ -204,7 +238,7 @@ export default function VideoPlayer({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [preRollActive]);
+  }, [preRollActive, preRollIndex, preRollAd]);
 
   useEffect(() => {
     const updateMetrics = () => {
@@ -1089,7 +1123,7 @@ export default function VideoPlayer({
                 webkit-playsinline="true"
                 muted={muted}
                 poster={preRollAd.imageUrl || undefined}
-                onEnded={() => setPreRollActive(false)}
+                onEnded={advancePreRoll}
                 onError={() => setPreRollVideoError(true)}
                 className="w-full h-full object-cover"
               />
@@ -1107,6 +1141,11 @@ export default function VideoPlayer({
                 <span className="px-2.5 py-1 rounded-full bg-yellow-500/90 text-black text-[10px] font-black uppercase tracking-wider shadow">
                   {preRollAd.badge || 'AD'} • {preRollTimeLeft}s
                 </span>
+                {preRollQueue.length > 1 && (
+                  <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/20 text-white text-[10px] font-bold">
+                    Ad {preRollIndex + 1} of {preRollQueue.length}
+                  </span>
+                )}
                 <span className="text-xs font-bold text-white drop-shadow truncate max-w-[200px]">
                   {preRollAd.title}
                 </span>
@@ -1150,15 +1189,17 @@ export default function VideoPlayer({
               {canSkip ? (
                 <button
                   type="button"
-                  onClick={() => setPreRollActive(false)}
+                  onClick={advancePreRoll}
                   className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-xs font-black flex items-center gap-1.5 shadow-lg hover:scale-105 transition animate-pulse"
                 >
-                  <span>Skip Ad</span>
+                  <span>{preRollIndex + 1 < preRollQueue.length ? 'Next Ad' : 'Skip Ad'}</span>
                   <FastForward className="w-3.5 h-3.5" />
                 </button>
               ) : (
                 <div className="px-3 py-1.5 rounded-xl bg-black/70 text-gray-300 text-xs font-bold border border-white/10 backdrop-blur-md">
-                  Skip Ad in {skipCountdown}s
+                  {preRollIndex + 1 < preRollQueue.length
+                    ? `Next Ad in ${skipCountdown}s`
+                    : `Skip Ad in ${skipCountdown}s`}
                 </div>
               )}
             </div>

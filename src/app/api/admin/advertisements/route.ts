@@ -31,6 +31,26 @@ export async function GET() {
     });
     const publishPriceTokens = priceSetting ? parseInt(priceSetting.value, 10) : 50;
 
+    const preRollSetting = await prisma.platformSetting.findUnique({
+      where: { key: 'AD_PREROLL_PLAYBACK_CONFIG' },
+    });
+    let preRollConfig: { maxAdsToPlay: number; selectedAdIds: string[] } = {
+      maxAdsToPlay: 1,
+      selectedAdIds: [],
+    };
+    if (preRollSetting?.value) {
+      try {
+        const parsed = JSON.parse(preRollSetting.value);
+        const rawMax = parseInt(String(parsed?.maxAdsToPlay ?? 1), 10);
+        preRollConfig = {
+          maxAdsToPlay: Number.isNaN(rawMax) ? 1 : Math.max(0, Math.min(10, rawMax)),
+          selectedAdIds: Array.isArray(parsed?.selectedAdIds)
+            ? Array.from(new Set(parsed.selectedAdIds.map(String).filter(Boolean)))
+            : [],
+        };
+      } catch {}
+    }
+
     const statsAgg = await prisma.advertisement.aggregate({
       _sum: { clicks: true, impressions: true },
       _count: { id: true },
@@ -41,6 +61,7 @@ export async function GET() {
         success: true,
         ads,
         publishPriceTokens,
+        preRollConfig,
         stats: {
           totalAds: statsAgg._count.id || 0,
           totalClicks: statsAgg._sum.clicks || 0,
@@ -54,7 +75,7 @@ export async function GET() {
   }
 }
 
-// PATCH update ad campaign publish price in tokens
+// PATCH update ad campaign publish price and/or pre-roll playback lineup config
 export async function PATCH(req: Request) {
   try {
     const session = await getSession();
@@ -63,35 +84,84 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { tokenPrice } = body;
+    const { tokenPrice, preRollConfig } = body;
 
-    if (tokenPrice === undefined || isNaN(parseInt(String(tokenPrice), 10))) {
-      return NextResponse.json({ error: 'Valid token price is required' }, { status: 400 });
+    if (tokenPrice === undefined && preRollConfig === undefined) {
+      return NextResponse.json(
+        { error: 'Provide tokenPrice or preRollConfig to update' },
+        { status: 400 }
+      );
     }
 
-    const price = Math.max(0, parseInt(String(tokenPrice), 10));
+    const responsePayload: Record<string, any> = { success: true };
 
-    await prisma.platformSetting.upsert({
-      where: { key: 'AD_CAMPAIGN_TOKEN_PRICE' },
-      update: { value: String(price) },
-      create: {
-        key: 'AD_CAMPAIGN_TOKEN_PRICE',
-        value: String(price),
-        description: 'Token price for publishing an advertisement campaign',
-      },
-    });
+    if (tokenPrice !== undefined) {
+      const parsedPrice = parseInt(String(tokenPrice), 10);
+      if (isNaN(parsedPrice)) {
+        return NextResponse.json({ error: 'Valid token price is required' }, { status: 400 });
+      }
+      const price = Math.max(0, parsedPrice);
 
-    await prisma.auditLog.create({
-      data: {
-        actorUserId: session.userId,
-        action: 'AD_CAMPAIGN_TOKEN_PRICE_UPDATED',
-        entityType: 'PLATFORM_SETTING',
-        entityId: 'AD_CAMPAIGN_TOKEN_PRICE',
-        payload: JSON.stringify({ tokenPrice: price }),
-      },
-    });
+      await prisma.platformSetting.upsert({
+        where: { key: 'AD_CAMPAIGN_TOKEN_PRICE' },
+        update: { value: String(price) },
+        create: {
+          key: 'AD_CAMPAIGN_TOKEN_PRICE',
+          value: String(price),
+          description: 'Token price for publishing an advertisement campaign',
+        },
+      });
 
-    return NextResponse.json({ success: true, tokenPrice: price });
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: session.userId,
+          action: 'AD_CAMPAIGN_TOKEN_PRICE_UPDATED',
+          entityType: 'PLATFORM_SETTING',
+          entityId: 'AD_CAMPAIGN_TOKEN_PRICE',
+          payload: JSON.stringify({ tokenPrice: price }),
+        },
+      });
+
+      responsePayload.tokenPrice = price;
+    }
+
+    if (preRollConfig !== undefined) {
+      const rawMax = parseInt(String(preRollConfig?.maxAdsToPlay ?? 1), 10);
+      const sanitizedConfig = {
+        maxAdsToPlay: Number.isNaN(rawMax) ? 1 : Math.max(0, Math.min(10, rawMax)),
+        selectedAdIds: Array.isArray(preRollConfig?.selectedAdIds)
+          ? Array.from(new Set(preRollConfig.selectedAdIds.map(String).filter(Boolean)))
+          : [],
+      };
+
+      await prisma.platformSetting.upsert({
+        where: { key: 'AD_PREROLL_PLAYBACK_CONFIG' },
+        update: { value: JSON.stringify(sanitizedConfig) },
+        create: {
+          key: 'AD_PREROLL_PLAYBACK_CONFIG',
+          value: JSON.stringify(sanitizedConfig),
+          description: 'Admin-controlled pre-roll ad count and ordered ad lineup for Free VODs and Live Streams',
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: session.userId,
+          action: 'AD_PREROLL_CONFIG_UPDATED',
+          entityType: 'PLATFORM_SETTING',
+          entityId: 'AD_PREROLL_PLAYBACK_CONFIG',
+          payload: JSON.stringify(sanitizedConfig),
+        },
+      });
+
+      if ((global as any).io) {
+        (global as any).io.emit('ads_updated', { placement: 'PRE_ROLL' });
+      }
+
+      responsePayload.preRollConfig = sanitizedConfig;
+    }
+
+    return NextResponse.json(responsePayload);
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

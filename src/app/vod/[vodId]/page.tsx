@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Hls from 'hls.js';
@@ -46,9 +46,10 @@ export default function SingleVodWatchPage() {
   const [isTipModalOpen, setIsTipModalOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
-  // Free VOD Pre-Roll Ad State
+  // Free VOD Pre-Roll Ad Queue State (Admin-controlled count & selection)
   const [preRollChecking, setPreRollChecking] = useState(false);
-  const [preRollAd, setPreRollAd] = useState<any | null>(null);
+  const [preRollQueue, setPreRollQueue] = useState<any[]>([]);
+  const [preRollIndex, setPreRollIndex] = useState(0);
   const [preRollActive, setPreRollActive] = useState(false);
   const [preRollTotalDuration, setPreRollTotalDuration] = useState(15);
   const [preRollTimeLeft, setPreRollTimeLeft] = useState(0);
@@ -58,8 +59,27 @@ export default function SingleVodWatchPage() {
   const [preRollVideoError, setPreRollVideoError] = useState(false);
   const [preRollAutoplayBlocked, setPreRollAutoplayBlocked] = useState(false);
 
+  const preRollAd = preRollQueue[preRollIndex] || null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const preRollVideoRef = useRef<HTMLVideoElement>(null);
+  const preRollAdvanceRef = useRef<() => void>(() => {});
+  const preRollImpressedRef = useRef<string | null>(null);
+
+  const advancePreRoll = useCallback(() => {
+    setPreRollVideoError(false);
+    setPreRollAutoplayBlocked(false);
+    setPreRollIndex((prevIdx) => {
+      if (prevIdx + 1 < preRollQueue.length) {
+        return prevIdx + 1;
+      }
+      setPreRollActive(false);
+      return prevIdx;
+    });
+  }, [preRollQueue.length]);
+
+  useEffect(() => {
+    preRollAdvanceRef.current = advancePreRoll;
+  }, [advancePreRoll]);
 
   useEffect(() => {
     if (!vodId) return;
@@ -79,66 +99,42 @@ export default function SingleVodWatchPage() {
       .finally(() => setLoading(false));
   }, [vodId]);
 
-  // Fetch & rotate PRE_ROLL ad for all FREE VODs (priceTokens === 0)
+  // Fetch Admin-configured PRE_ROLL ad queue for all FREE VODs (priceTokens === 0)
   useEffect(() => {
     if (!vod?.id || !isUnlocked) return;
 
     if (vod.priceTokens > 0) {
       setPreRollChecking(false);
       setPreRollActive(false);
-      setPreRollAd(null);
+      setPreRollQueue([]);
+      setPreRollIndex(0);
       return;
     }
 
     let cancelled = false;
     setPreRollChecking(true);
+    preRollImpressedRef.current = null;
 
     fetch(`/api/ads/public?placement=PRE_ROLL&_t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;
         if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
-          let chosenIdx = 0;
-          try {
-            const latestId = data.ads[0].id;
-            const prevLatestId = sessionStorage.getItem('vod_preroll_latest_id');
-            if (prevLatestId === latestId) {
-              const savedIdx = parseInt(sessionStorage.getItem('vod_preroll_idx') || '0', 10);
-              chosenIdx = Number.isNaN(savedIdx) ? 0 : savedIdx % data.ads.length;
-            }
-            sessionStorage.setItem('vod_preroll_latest_id', latestId);
-            sessionStorage.setItem('vod_preroll_idx', String((chosenIdx + 1) % data.ads.length));
-          } catch {}
-
-          const chosen = data.ads[chosenIdx];
-          const duration = Math.max(5, Number(chosen.durationSeconds) || 15);
-          const skipOffset =
-            chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null
-              ? Math.max(0, Number(chosen.skipOffsetSeconds))
-              : 5;
-
-          setPreRollAd(chosen);
-          setPreRollTotalDuration(duration);
-          setPreRollTimeLeft(duration);
-          setSkipCountdown(skipOffset);
-          setCanSkip(skipOffset === 0);
+          setPreRollQueue(data.ads);
+          setPreRollIndex(0);
           setPreRollVideoError(false);
           setPreRollAutoplayBlocked(false);
           setPreRollActive(true);
-
-          fetch('/api/ads/public', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-          }).catch(() => {});
         } else {
-          setPreRollAd(null);
+          setPreRollQueue([]);
+          setPreRollIndex(0);
           setPreRollActive(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setPreRollAd(null);
+          setPreRollQueue([]);
+          setPreRollIndex(0);
           setPreRollActive(false);
         }
       })
@@ -150,6 +146,34 @@ export default function SingleVodWatchPage() {
       cancelled = true;
     };
   }, [vod?.id, vod?.priceTokens, isUnlocked]);
+
+  // Configure timers & log impression whenever current pre-roll ad in the queue changes
+  useEffect(() => {
+    if (!preRollActive || !preRollAd) return;
+
+    const duration = Math.max(5, Number(preRollAd.durationSeconds) || 15);
+    const skipOffset =
+      preRollAd.skipOffsetSeconds !== undefined && preRollAd.skipOffsetSeconds !== null
+        ? Math.max(0, Number(preRollAd.skipOffsetSeconds))
+        : 5;
+
+    setPreRollTotalDuration(duration);
+    setPreRollTimeLeft(duration);
+    setSkipCountdown(skipOffset);
+    setCanSkip(skipOffset === 0);
+    setPreRollVideoError(false);
+    setPreRollAutoplayBlocked(false);
+
+    const impKey = `${preRollIndex}:${preRollAd.id}`;
+    if (preRollImpressedRef.current !== impKey) {
+      preRollImpressedRef.current = impKey;
+      fetch('/api/ads/public', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: preRollAd.id, event: 'impression' }),
+      }).catch(() => {});
+    }
+  }, [preRollActive, preRollIndex, preRollAd]);
 
   // Initialize PRE_ROLL video playback (HLS .m3u8 + MP4/WebM)
   useEffect(() => {
@@ -201,12 +225,12 @@ export default function SingleVodWatchPage() {
 
   // Countdown timer for PRE_ROLL ad & Skip button
   useEffect(() => {
-    if (!preRollActive || preRollAutoplayBlocked) return;
+    if (!preRollActive || preRollAutoplayBlocked || !preRollAd) return;
 
     const interval = setInterval(() => {
       setPreRollTimeLeft((prev) => {
         if (prev <= 1) {
-          setPreRollActive(false);
+          preRollAdvanceRef.current();
           return 0;
         }
         return prev - 1;
@@ -221,7 +245,7 @@ export default function SingleVodWatchPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [preRollActive, preRollAutoplayBlocked]);
+  }, [preRollActive, preRollAutoplayBlocked, preRollIndex, preRollAd]);
 
   // Video playback initialization for unlocked VODs (waits for free VOD pre-roll ad to complete)
   useEffect(() => {
@@ -411,7 +435,7 @@ export default function SingleVodWatchPage() {
                     webkit-playsinline="true"
                     muted={preRollMuted}
                     poster={preRollAd.imageUrl || undefined}
-                    onEnded={() => setPreRollActive(false)}
+                    onEnded={advancePreRoll}
                     onError={() => setPreRollVideoError(true)}
                     className="w-full h-full object-cover"
                   />
@@ -431,6 +455,11 @@ export default function SingleVodWatchPage() {
                     <span className="shrink-0 px-2.5 py-1 rounded-full bg-yellow-500/95 text-black text-[10px] font-black uppercase tracking-wider shadow">
                       {preRollAd.badge || 'AD'} • {preRollTimeLeft}s
                     </span>
+                    {preRollQueue.length > 1 && (
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-black/75 border border-white/20 text-white text-[10px] font-bold">
+                        Ad {preRollIndex + 1} of {preRollQueue.length}
+                      </span>
+                    )}
                     <span className="hidden sm:inline-block shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
                       Free VOD Ad
                     </span>
@@ -504,15 +533,17 @@ export default function SingleVodWatchPage() {
                   {canSkip ? (
                     <button
                       type="button"
-                      onClick={() => setPreRollActive(false)}
+                      onClick={advancePreRoll}
                       className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-xs font-black flex items-center gap-1.5 shadow-lg hover:scale-105 transition animate-pulse"
                     >
-                      <span>Skip Ad</span>
+                      <span>{preRollIndex + 1 < preRollQueue.length ? 'Next Ad' : 'Skip Ad'}</span>
                       <FastForward className="w-3.5 h-3.5" />
                     </button>
                   ) : (
                     <div className="px-3 py-1.5 rounded-xl bg-black/75 text-gray-200 text-xs font-bold border border-white/15 backdrop-blur-md">
-                      Skip Ad in {skipCountdown}s
+                      {preRollIndex + 1 < preRollQueue.length
+                        ? `Next Ad in ${skipCountdown}s`
+                        : `Skip Ad in ${skipCountdown}s`}
                     </div>
                   )}
                 </div>
