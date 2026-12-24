@@ -18,14 +18,6 @@ interface LiveDirectoryViewProps {
   txId?: string;
 }
 
-interface AdItem {
-  id: string;
-  title: string;
-  imageUrl: string;
-  targetUrl: string;
-  placement: string;
-}
-
 export default function LiveDirectoryView({ initialCategory = 'All', purchasedTokens, txId }: LiveDirectoryViewProps) {
   const { contentRating } = useSiteConfig();
   const categories =
@@ -41,7 +33,6 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('trending');
-  const [featuredAd, setFeaturedAd] = useState<AdItem | null>(null);
   const [showPaymentSuccess, setShowPaymentSuccess] = useState(Boolean(purchasedTokens));
   const [liveToast, setLiveToast] = useState<{ streamId: string; title: string; streamerName: string } | null>(null);
 
@@ -49,33 +40,6 @@ export default function LiveDirectoryView({ initialCategory = 'All', purchasedTo
   useEffect(() => {
     setSelectedCategory(initialCategory);
   }, [initialCategory]);
-
-  // Fetch active directory advertisements
-  useEffect(() => {
-    fetch('/api/ads/public?placement=DIRECTORY')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.ads && data.ads.length > 0) {
-          const ad = data.ads[0];
-          setFeaturedAd(ad);
-          // Log impression
-          fetch('/api/ads/public', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: ad.id, event: 'impression' }),
-          }).catch(() => {});
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleAdClick = (ad: AdItem) => {
-    fetch('/api/ads/public', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: ad.id, event: 'click' }),
-    }).catch(() => {});
-  };
 
   const fetchStreams = useCallback(async (isSilent = false) => {
     if (!isSilent) setRefreshing(true);

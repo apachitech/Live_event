@@ -776,7 +776,17 @@ function ExploreAdSlide({
   ad,
   isActive,
 }: {
-  ad: { id: string; title: string; imageUrl: string; targetUrl: string };
+  ad: {
+    id: string;
+    title: string;
+    description?: string | null;
+    mediaType?: 'IMAGE' | 'VIDEO';
+    imageUrl: string;
+    videoUrl?: string | null;
+    targetUrl: string;
+    ctaText?: string | null;
+    badge?: string | null;
+  };
   isActive: boolean;
 }) {
   useEffect(() => {
@@ -799,21 +809,32 @@ function ExploreAdSlide({
 
   return (
     <div className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden select-none">
-      <img
-        src={ad.imageUrl}
-        alt={ad.title}
-        className="absolute inset-0 w-full h-full object-cover"
-        onError={(e: any) => {
-          e.target.src = 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1000';
-        }}
-      />
+      {ad.mediaType === 'VIDEO' && ad.videoUrl ? (
+        <video
+          src={ad.videoUrl}
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : (
+        <img
+          src={ad.imageUrl}
+          alt={ad.title}
+          className="absolute inset-0 w-full h-full object-cover"
+          onError={(e: any) => {
+            e.target.src = 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1000';
+          }}
+        />
+      )}
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/60 pointer-events-none" />
 
       {/* Top Header Badge */}
       <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
         <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-tokenGold text-black text-xs font-black uppercase shadow-lg tracking-wider">
           <Megaphone className="w-3.5 h-3.5" />
-          <span>Sponsored Card</span>
+          <span>{ad.badge || 'SPONSORED'}</span>
         </div>
       </div>
 
@@ -823,7 +844,7 @@ function ExploreAdSlide({
           {ad.title}
         </h3>
         <p className="text-xs text-gray-300">
-          Featured partner promotion & community perk. Swipe up to return to live broadcasts.
+          {ad.description || 'Featured partner promotion & community perk. Swipe up to return to live broadcasts.'}
         </p>
         <a
           href={ad.targetUrl}
@@ -832,7 +853,7 @@ function ExploreAdSlide({
           onClick={handleAdClick}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-sm font-black shadow-2xl hover:scale-105 transition"
         >
-          <span>Visit Partner / Offer</span>
+          <span>{ad.ctaText || 'Learn More'}</span>
           <ExternalLink className="w-4 h-4" />
         </a>
       </div>
@@ -982,7 +1003,23 @@ export default function MobileExploreFeed() {
       );
     });
 
+    socket.on('ads_updated', (payload: any) => {
+      const updatedPlacement = payload?.placement;
+      if (!updatedPlacement || updatedPlacement === 'ALL' || updatedPlacement === 'FEED') {
+        fetchStreams(true);
+      }
+    });
+
+    const handleLocalAdsUpdated = (event: any) => {
+      const updatedPlacement = event?.detail?.placement;
+      if (!updatedPlacement || updatedPlacement === 'ALL' || updatedPlacement === 'FEED') {
+        fetchStreams(true);
+      }
+    };
+    window.addEventListener('ads_updated', handleLocalAdsUpdated);
+
     return () => {
+      window.removeEventListener('ads_updated', handleLocalAdsUpdated);
       socket.emit('leave_directory');
       socket.disconnect();
     };

@@ -36,16 +36,19 @@ export async function GET() {
       _count: { id: true },
     });
 
-    return NextResponse.json({
-      success: true,
-      ads,
-      publishPriceTokens,
-      stats: {
-        totalAds: statsAgg._count.id || 0,
-        totalClicks: statsAgg._sum.clicks || 0,
-        totalImpressions: statsAgg._sum.impressions || 0,
+    return NextResponse.json(
+      {
+        success: true,
+        ads,
+        publishPriceTokens,
+        stats: {
+          totalAds: statsAgg._count.id || 0,
+          totalClicks: statsAgg._sum.clicks || 0,
+          totalImpressions: statsAgg._sum.impressions || 0,
+        },
       },
-    });
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -166,6 +169,10 @@ export async function POST(req: Request) {
       },
     });
 
+    if ((global as any).io) {
+      (global as any).io.emit('ads_updated', { placement: ad.placement });
+    }
+
     return NextResponse.json({ success: true, ad });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -230,6 +237,10 @@ export async function PUT(req: Request) {
       },
     });
 
+    if ((global as any).io) {
+      (global as any).io.emit('ads_updated', { placement: updated.placement });
+    }
+
     return NextResponse.json({ success: true, ad: updated });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -263,6 +274,10 @@ export async function DELETE(req: Request) {
         entityId: id,
       },
     });
+
+    if ((global as any).io) {
+      (global as any).io.emit('ads_updated', { placement: 'ALL' });
+    }
 
     return NextResponse.json({ success: true, message: 'Ad deleted successfully' });
   } catch (err: any) {

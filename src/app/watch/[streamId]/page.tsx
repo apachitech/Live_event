@@ -15,6 +15,7 @@ import SendTipModal from '@/components/stream/SendTipModal';
 import SubscribeModal from '@/components/subscription/SubscribeModal';
 import PrivateShowRequestModal from '@/components/stream/PrivateShowRequestModal';
 import PrivateShowMeterBanner from '@/components/stream/PrivateShowMeterBanner';
+import AdPlacement from '@/components/ads/AdPlacement';
 import { TipAlertPayload, TipGoalPayload } from '@/types';
 import { Coins, Heart, Lock, Flag, Share2, Users, Radio, Sparkles, Trophy, Check } from 'lucide-react';
 
@@ -389,6 +390,9 @@ export default function WatchPage() {
               </p>
             )}
           </div>
+
+          {/* Watch Page Companion Advertisement */}
+          <AdPlacement placement="WATCH" />
 
           {/* Bottom Interactive Area: Tabs for Tip Menu & Top Supporters Leaderboard */}
           <div className="space-y-3">

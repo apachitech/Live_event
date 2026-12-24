@@ -33,7 +33,10 @@ export async function GET(req: Request) {
       take: 10,
     });
 
-    return NextResponse.json({ success: true, ads });
+    return NextResponse.json(
+      { success: true, ads },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

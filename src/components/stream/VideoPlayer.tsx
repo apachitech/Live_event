@@ -70,44 +70,70 @@ export default function VideoPlayer({
 
   // Fetch Pre-roll and Player Overlay ads
   useEffect(() => {
-    // 1. Fetch PRE_ROLL ad
-    fetch('/api/ads/public?placement=PRE_ROLL')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.ads && data.ads.length > 0) {
-          const chosen = data.ads[Math.floor(Math.random() * data.ads.length)];
-          setPreRollAd(chosen);
-          setPreRollActive(true);
-          const duration = chosen.durationSeconds || 15;
-          const skipOffset = chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null ? chosen.skipOffsetSeconds : 5;
-          setPreRollTimeLeft(duration);
-          setSkipCountdown(skipOffset);
-          setCanSkip(skipOffset === 0);
+    const loadPreRoll = () => {
+      fetch(`/api/ads/public?placement=PRE_ROLL&_t=${Date.now()}`, { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
+            const chosen = data.ads[0];
+            setPreRollAd(chosen);
+            setPreRollActive(true);
+            const duration = chosen.durationSeconds || 15;
+            const skipOffset = chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null ? chosen.skipOffsetSeconds : 5;
+            setPreRollTimeLeft(duration);
+            setSkipCountdown(skipOffset);
+            setCanSkip(skipOffset === 0);
 
-          fetch('/api/ads/public', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-          }).catch(() => { });
-        }
-      })
-      .catch(() => { });
+            fetch('/api/ads/public', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: chosen.id, event: 'impression' }),
+            }).catch(() => { });
+          } else {
+            setPreRollAd(null);
+            setPreRollActive(false);
+          }
+        })
+        .catch(() => { });
+    };
 
-    // 2. Fetch PLAYER_OVERLAY ad
-    fetch('/api/ads/public?placement=PLAYER_OVERLAY')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.ads && data.ads.length > 0) {
-          const chosen = data.ads[Math.floor(Math.random() * data.ads.length)];
-          setOverlayAd(chosen);
-          fetch('/api/ads/public', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: chosen.id, event: 'impression' }),
-          }).catch(() => { });
-        }
-      })
-      .catch(() => { });
+    const loadOverlay = () => {
+      fetch(`/api/ads/public?placement=PLAYER_OVERLAY&_t=${Date.now()}`, { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
+            const chosen = data.ads[0];
+            setOverlayAd(chosen);
+            setOverlayDismissed(false);
+            fetch('/api/ads/public', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: chosen.id, event: 'impression' }),
+            }).catch(() => { });
+          } else {
+            setOverlayAd(null);
+          }
+        })
+        .catch(() => { });
+    };
+
+    loadPreRoll();
+    loadOverlay();
+
+    const handleAdsUpdated = (event: any) => {
+      const updatedPlacement = event?.detail?.placement || event?.placement;
+      if (!updatedPlacement || updatedPlacement === 'ALL' || updatedPlacement === 'PRE_ROLL') {
+        loadPreRoll();
+      }
+      if (!updatedPlacement || updatedPlacement === 'ALL' || updatedPlacement === 'PLAYER_OVERLAY') {
+        loadOverlay();
+      }
+    };
+
+    window.addEventListener('ads_updated', handleAdsUpdated);
+    return () => {
+      window.removeEventListener('ads_updated', handleAdsUpdated);
+    };
   }, [streamId]);
 
   // Pre-roll countdown timer
@@ -1007,17 +1033,25 @@ export default function VideoPlayer({
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-0 z-40 bg-black flex items-center justify-center animate-in fade-in duration-300"
           >
-            <video
-              ref={preRollVideoRef}
-              src={preRollAd.videoUrl || 'https://vjs.zencdn.net/v/oceans.mp4'}
-              autoPlay
-              playsInline
-              // @ts-ignore
-              webkit-playsinline="true"
-              muted={muted}
-              onEnded={() => setPreRollActive(false)}
-              className="w-full h-full object-cover"
-            />
+            {preRollAd.mediaType === 'VIDEO' && preRollAd.videoUrl ? (
+              <video
+                ref={preRollVideoRef}
+                src={preRollAd.videoUrl}
+                autoPlay
+                playsInline
+                // @ts-ignore
+                webkit-playsinline="true"
+                muted={muted}
+                onEnded={() => setPreRollActive(false)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <img
+                src={preRollAd.imageUrl}
+                alt={preRollAd.title}
+                className="w-full h-full object-cover"
+              />
+            )}
 
             {/* Pre-roll Top Bar */}
             <div className="absolute top-3 left-3 right-3 flex items-center justify-between z-50 pointer-events-auto">

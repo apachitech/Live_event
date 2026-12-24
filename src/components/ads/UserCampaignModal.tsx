@@ -240,6 +240,9 @@ export default function UserCampaignModal({ isOpen, onClose, onSuccess }: UserCa
       if (res.ok && data.success) {
         setSuccessMsg(data.message || 'Campaign published successfully!');
         setUserBalance(data.remainingBalance);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ads_updated', { detail: { placement } }));
+        }
         if (refreshUser) refreshUser();
         if (onSuccess) onSuccess(data.ad);
         setTimeout(() => {

@@ -207,6 +207,10 @@ export async function POST(req: Request) {
       });
     });
 
+    if (createdAd && (global as any).io) {
+      (global as any).io.emit('ads_updated', { placement: createdAd.placement });
+    }
+
     return NextResponse.json({
       success: true,
       message: tokensToCharge > 0

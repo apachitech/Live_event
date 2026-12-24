@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import AdPlacementPreview from '@/components/ads/AdPlacementPreview';
 import {
   ArrowLeft,
   Megaphone,
@@ -18,12 +19,10 @@ import {
   Image as ImageIcon,
   Video as VideoIcon,
   Play,
-  Volume2,
-  VolumeX,
-  FastForward,
-  X,
   Sparkles,
   Layout,
+  LayoutGrid,
+  List,
   Radio,
   Tv,
   MessageSquare,
@@ -113,16 +112,28 @@ const PLACEMENT_LABELS: Record<AdPlacementType, { label: string; desc: string; i
   },
 };
 
+const PLACEMENT_ROUTES: Record<AdPlacementType, { href: string; areaLabel: string }> = {
+  HEADER_TOP: { href: '/', areaLabel: 'Top Bar (All Pages)' },
+  DIRECTORY: { href: '/', areaLabel: 'Live Directory (/)' },
+  VOD_DIRECTORY: { href: '/vods', areaLabel: 'VOD Library (/vods)' },
+  FEED: { href: '/explore', areaLabel: 'Explore Feed (/explore)' },
+  WATCH: { href: '/', areaLabel: 'Watch Room (/watch/...)' },
+  STREAM_CHAT: { href: '/', areaLabel: 'Stream Chat (/watch/...)' },
+  PLAYER_OVERLAY: { href: '/', areaLabel: 'Video Player Overlay (/watch/...)' },
+  PRE_ROLL: { href: '/', areaLabel: 'Video Pre-Roll (/watch/...)' },
+};
+
 export default function AdminAdvertisementsPage() {
   const [ads, setAds] = useState<Advertisement[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Search & Filter State
+  // Search, Filter & View State
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPlacement, setFilterPlacement] = useState<string>('ALL');
   const [filterMediaType, setFilterMediaType] = useState<string>('ALL');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
   // Admin Token Price Setting State
   const [tokenPrice, setTokenPrice] = useState<number>(50);
@@ -134,6 +145,7 @@ export default function AdminAdvertisementsPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [adToDelete, setAdToDelete] = useState<Advertisement | null>(null);
+  const [previewAd, setPreviewAd] = useState<Advertisement | null>(null);
 
   // Form State
   const [title, setTitle] = useState('');
@@ -361,6 +373,9 @@ export default function AdminAdvertisementsPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         showNotice('success', isEditing ? 'Advertisement updated successfully!' : 'Advertisement published successfully!');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ads_updated', { detail: { placement } }));
+        }
         setShowModal(false);
         fetchAds();
       } else {
@@ -388,6 +403,9 @@ export default function AdminAdvertisementsPage() {
         setAds((prev) =>
           prev.map((item) => (item.id === ad.id ? { ...item, active: !item.active } : item))
         );
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ads_updated', { detail: { placement: ad.placement } }));
+        }
         showNotice('success', `Ad status switched to ${!ad.active ? 'Active' : 'Paused'}`);
       } else {
         const d = await res.json();
@@ -408,6 +426,9 @@ export default function AdminAdvertisementsPage() {
 
       if (res.ok) {
         setAds((prev) => prev.filter((a) => a.id !== adToDelete.id));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ads_updated', { detail: { placement: 'ALL' } }));
+        }
         showNotice('success', 'Advertisement removed');
         setAdToDelete(null);
       } else {
@@ -643,12 +664,41 @@ export default function AdminAdvertisementsPage() {
         </div>
       </div>
 
-      {/* Ads Catalog Table */}
-      <div className="p-6 rounded-2xl glass-panel border border-surfaceBorder space-y-4">
-        <div className="flex items-center justify-between">
+      {/* Ads Catalog Section */}
+      <div className="p-6 rounded-2xl glass-panel border border-surfaceBorder space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-white">All Advertisements & Creatives</h2>
-            <p className="text-xs text-gray-400">Showing {filteredAds.length} of {ads.length} campaigns</p>
+            <h2 className="text-base font-bold text-white">All Advertisements &amp; Placement Previews</h2>
+            <p className="text-xs text-gray-400">
+              Showing {filteredAds.length} of {ads.length} campaigns with live placement-area previews
+            </p>
+          </div>
+
+          <div className="flex items-center p-1 rounded-xl bg-surfaceLight border border-surfaceBorder text-xs font-bold self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
+                viewMode === 'cards'
+                  ? 'bg-brandPurple text-white shadow'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Visual Previews</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
+                viewMode === 'table'
+                  ? 'bg-brandPurple text-white shadow'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Table</span>
+            </button>
           </div>
         </div>
 
@@ -674,6 +724,157 @@ export default function AdminAdvertisementsPage() {
             >
               Create New Advertisement
             </button>
+          </div>
+        ) : viewMode === 'cards' ? (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            {filteredAds.map((ad) => {
+              const ctr = ad.impressions > 0 ? ((ad.clicks / ad.impressions) * 100).toFixed(1) : '0.0';
+              const placementInfo = PLACEMENT_LABELS[ad.placement] || {
+                label: ad.placement,
+                desc: '',
+                icon: Megaphone,
+              };
+              const routeInfo = PLACEMENT_ROUTES[ad.placement] || { href: '/', areaLabel: ad.placement };
+              const PlacementIcon = placementInfo.icon;
+
+              return (
+                <div
+                  key={ad.id}
+                  className="rounded-2xl bg-[#10121e] border border-surfaceBorder hover:border-brandPurple/50 transition p-4 flex flex-col gap-3.5 shadow-xl"
+                >
+                  {/* Top Bar: Placement, Media Type, Status */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                        <PlacementIcon className="w-3 h-3" />
+                        <span>{placementInfo.label}</span>
+                      </span>
+                      {ad.mediaType === 'VIDEO' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/20 text-pink-300 border border-pink-500/30">
+                          <VideoIcon className="w-3 h-3" />
+                          <span>Video ({ad.durationSeconds || 15}s)</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                          <ImageIcon className="w-3 h-3" />
+                          <span>Image</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => handleToggleActive(ad)}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition flex items-center gap-1.5 ${
+                        ad.active
+                          ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30'
+                          : 'bg-gray-700/50 text-gray-400 hover:bg-gray-700 border border-gray-600'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${ad.active ? 'bg-emerald-400' : 'bg-gray-500'}`}
+                      />
+                      <span>{ad.active ? 'Active' : 'Paused'}</span>
+                    </button>
+                  </div>
+
+                  {/* Embedded Placement Area Preview */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] text-gray-400">
+                      <span className="font-bold flex items-center gap-1 text-gray-300">
+                        <Sparkles className="w-3 h-3 text-tokenGold" />
+                        <span>Placement Area Preview: {routeInfo.areaLabel}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAd(ad)}
+                        className="text-brandPurple hover:text-purple-300 font-bold hover:underline"
+                      >
+                        Expand Preview
+                      </button>
+                    </div>
+                    <AdPlacementPreview ad={ad} compact />
+                  </div>
+
+                  {/* Campaign Metadata & Metrics */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-surfaceBorder/60 text-[11px]">
+                    <div className="p-2 rounded-xl bg-surfaceLight/50">
+                      <span className="text-[10px] text-gray-400 block">Impressions</span>
+                      <span className="font-mono font-bold text-blue-400">{ad.impressions.toLocaleString()}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-surfaceLight/50">
+                      <span className="text-[10px] text-gray-400 block">Clicks</span>
+                      <span className="font-mono font-bold text-emerald-400">{ad.clicks.toLocaleString()}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-surfaceLight/50">
+                      <span className="text-[10px] text-gray-400 block">CTR</span>
+                      <span className="font-mono font-bold text-tokenGold">{ctr}%</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-surfaceLight/50">
+                      <span className="text-[10px] text-gray-400 block">Tokens Paid</span>
+                      <span className="font-mono font-bold text-white">
+                        {(ad.tokensSpent ?? 0) > 0 ? `${ad.tokensSpent}🪙` : 'Free'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Target Link & Creator */}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
+                    <a
+                      href={ad.targetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-brandPurple hover:underline flex items-center gap-1 truncate max-w-[65%]"
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{ad.targetUrl}</span>
+                    </a>
+                    <span className="shrink-0 text-[10px] italic">
+                      By {ad.creatorUser ? `${ad.creatorUser.username} (${ad.creatorUser.role})` : 'Platform Admin'}
+                    </span>
+                  </div>
+
+                  {/* Action Footer */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surfaceBorder/60">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAd(ad)}
+                        className="px-3 py-1.5 rounded-xl bg-brandPurple/15 hover:bg-brandPurple/25 border border-brandPurple/30 text-purple-200 text-xs font-bold flex items-center gap-1.5 transition"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Full Placement Preview</span>
+                      </button>
+                      <Link
+                        href={routeInfo.href}
+                        target="_blank"
+                        className="px-3 py-1.5 rounded-xl bg-surfaceLight hover:bg-surfaceBorder border border-surfaceBorder text-gray-200 text-xs font-bold flex items-center gap-1.5 transition"
+                        title={`Open live placement area: ${routeInfo.areaLabel}`}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Open Area</span>
+                      </Link>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openEditModal(ad)}
+                        className="p-2 rounded-xl bg-surfaceLight hover:bg-brandPurple/20 text-gray-300 hover:text-white transition"
+                        title="Edit advertisement"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setAdToDelete(ad)}
+                        className="p-2 rounded-xl bg-surfaceLight hover:bg-red-500/20 text-gray-300 hover:text-red-400 transition"
+                        title="Delete advertisement"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -855,6 +1056,13 @@ export default function AdminAdvertisementsPage() {
                       {/* Actions */}
                       <td className="py-3.5 px-2 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setPreviewAd(ad)}
+                            className="p-1.5 rounded-lg bg-brandPurple/15 hover:bg-brandPurple/30 text-purple-300 hover:text-white transition"
+                            title="Preview how this ad appears at placement area"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             onClick={() => openEditModal(ad)}
                             className="p-1.5 rounded-lg bg-surfaceLight hover:bg-brandPurple/20 text-gray-400 hover:text-white transition"
@@ -1156,214 +1364,22 @@ export default function AdminAdvertisementsPage() {
                 </div>
 
                 <div className="p-4 rounded-2xl bg-black/70 border border-surfaceBorder flex-1 flex flex-col justify-center min-h-[360px] overflow-hidden relative">
-                  {/* PRE_ROLL SIMULATOR */}
-                  {placement === 'PRE_ROLL' && (
-                    <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/20 shadow-2xl flex flex-col justify-between">
-                      {mediaType === 'VIDEO' && videoUrl ? (
-                        <video
-                          src={videoUrl}
-                          autoPlay
-                          loop
-                          muted={simMuted}
-                          playsInline
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                      ) : (
-                        <img
-                          src={imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800'}
-                          alt="Pre-roll preview"
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                      )}
-
-                      {/* Top Bar */}
-                      <div className="relative z-10 p-2.5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-full bg-yellow-500 text-black text-[9px] font-black uppercase">
-                            {badge || 'AD'} • {durationSeconds}s
-                          </span>
-                          <span className="text-[11px] font-bold text-white drop-shadow truncate max-w-[120px]">
-                            {title || 'Ad Title'}
-                          </span>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-white text-black text-[10px] font-black flex items-center gap-1 shadow">
-                          <span>{ctaText || 'Learn More'}</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </span>
-                      </div>
-
-                      {/* Bottom Bar Controls & Working Skip */}
-                      <div className="relative z-10 p-2.5 flex items-center justify-between bg-gradient-to-t from-black/80 to-transparent">
-                        <button
-                          type="button"
-                          onClick={() => setSimMuted(!simMuted)}
-                          className="p-1.5 rounded-lg bg-black/60 text-white text-[10px] flex items-center gap-1"
-                        >
-                          {simMuted ? <VolumeX className="w-3 h-3 text-pink-400" /> : <Volume2 className="w-3 h-3 text-emerald-400" />}
-                        </button>
-
-                        {simCanSkip ? (
-                          <button
-                            type="button"
-                            onClick={() => alert('Simulator: Ad skipped! Live stream connects.')}
-                            className="px-3 py-1 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-[11px] font-black flex items-center gap-1 animate-pulse"
-                          >
-                            <span>Skip Ad</span>
-                            <FastForward className="w-3 h-3" />
-                          </button>
-                        ) : (
-                          <div className="px-2.5 py-1 rounded-xl bg-black/70 text-gray-300 text-[10px] font-bold border border-white/10">
-                            Skip Ad in {simSkipTimer}s
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* PLAYER_OVERLAY SIMULATOR */}
-                  {placement === 'PLAYER_OVERLAY' && (
-                    <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-gradient-to-tr from-purple-950/60 to-black border border-white/20 shadow-2xl flex flex-col justify-end p-3">
-                      <div className="absolute top-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-black uppercase">
-                        <Radio className="w-2.5 h-2.5 animate-ping" />
-                        <span>LIVE STREAM</span>
-                      </div>
-
-                      {!simDismissed && (
-                        <div className="p-2.5 rounded-xl bg-black/85 backdrop-blur-md border border-white/20 flex items-center justify-between gap-2 shadow-xl animate-in slide-in-from-bottom-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <img
-                              src={imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=200'}
-                              alt="thumb"
-                              className="w-8 h-8 rounded-lg object-cover bg-black shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <span className="text-[8px] font-black text-pink-400 uppercase">{badge || 'SPONSORED'}</span>
-                              <h4 className="text-[11px] font-bold text-white truncate">{title || 'Offer Title'}</h4>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-brandPurple to-brandPink text-white text-[10px] font-black">
-                              {ctaText || 'Claim'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setSimDismissed(true)}
-                              className="p-1 text-gray-400 hover:text-white text-xs"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {simDismissed && (
-                        <button
-                          type="button"
-                          onClick={() => setSimDismissed(false)}
-                          className="text-[10px] text-pink-400 font-bold underline text-center"
-                        >
-                          Reset Overlay
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* HEADER_TOP SIMULATOR */}
-                  {placement === 'HEADER_TOP' && (
-                    <div className="w-full space-y-2">
-                      <div className="w-full bg-gradient-to-r from-brandPurple via-pink-600 to-purple-900 text-white text-xs py-2 px-3 rounded-xl flex items-center justify-between shadow-lg">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="px-1.5 py-0.2 rounded bg-black/40 text-[9px] font-black uppercase text-pink-300">
-                            {badge || 'SPONSORED'}
-                          </span>
-                          <span className="font-bold text-[11px] truncate">{title || 'Announcement Title'}</span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-white text-purple-900 text-[10px] font-black shrink-0">
-                          {ctaText || 'Learn More'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-gray-400 text-center">
-                        Renders directly at the very top of every page in the platform navigation.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* STREAM_CHAT SIMULATOR */}
-                  {placement === 'STREAM_CHAT' && (
-                    <div className="w-full max-w-xs mx-auto p-3 rounded-xl bg-[#1a1b2b] border border-brandPurple/30 space-y-2 shadow-xl">
-                      <div className="flex items-center justify-between text-[10px] text-gray-400">
-                        <span className="font-black text-brandPurple uppercase">{badge || 'SPONSORED'}</span>
-                        <span>Pinned Message</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <img
-                          src={imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=200'}
-                          alt="Chat icon"
-                          className="w-8 h-8 rounded-lg object-cover shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-xs font-bold text-white truncate">{title || 'Chat Promo'}</h4>
-                          <p className="text-[10px] text-gray-300 line-clamp-1">{description || 'Click to claim deal'}</p>
-                        </div>
-                      </div>
-                      <div className="w-full py-1 rounded-lg bg-gradient-to-r from-brandPurple to-brandPink text-white text-[10px] font-bold text-center">
-                        {ctaText || 'Learn More'}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* DIRECTORY & VOD_DIRECTORY SIMULATOR */}
-                  {(placement === 'DIRECTORY' || placement === 'VOD_DIRECTORY') && (
-                    <div className="w-full p-4 rounded-xl bg-gradient-to-r from-purple-950/70 to-surface border border-brandPurple/30 space-y-3 shadow-xl">
-                      <div className="flex items-center gap-3">
-                        {mediaType === 'VIDEO' && videoUrl ? (
-                          <div className="w-20 h-14 rounded-lg overflow-hidden bg-black shrink-0">
-                            <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-                          </div>
-                        ) : (
-                          <img
-                            src={imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=300'}
-                            alt="preview"
-                            className="w-20 h-14 rounded-lg object-cover shrink-0"
-                          />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <span className="text-[9px] font-black text-pink-400 uppercase">{badge || 'SPONSORED'}</span>
-                          <h4 className="text-xs font-black text-white truncate">{title || 'Showcase Banner'}</h4>
-                          <p className="text-[10px] text-gray-300 line-clamp-1">{description}</p>
-                        </div>
-                      </div>
-                      <div className="w-full py-1.5 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-xs font-black text-center shadow">
-                        {ctaText || 'Learn More'}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* FEED & WATCH SIMULATOR */}
-                  {(placement === 'FEED' || placement === 'WATCH') && (
-                    <div className="w-full max-w-xs mx-auto p-3 rounded-2xl bg-surfaceLight/70 border border-surfaceBorder space-y-2.5 shadow-xl">
-                      <div className="flex items-center justify-between">
-                        <span className="px-1.5 py-0.2 rounded bg-pink-500/20 text-pink-400 text-[9px] font-black uppercase">
-                          {badge || 'SPONSORED'}
-                        </span>
-                        <span className="text-[10px] text-gray-400 font-semibold">Feed Card</span>
-                      </div>
-                      <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
-                        {mediaType === 'VIDEO' && videoUrl ? (
-                          <video src={videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-                        ) : (
-                          <img src={imageUrl} alt="preview" className="w-full h-full object-cover" />
-                        )}
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-white truncate">{title || 'Feed Card Title'}</h4>
-                        <p className="text-[10px] text-gray-400 line-clamp-2 mt-0.5">{description}</p>
-                      </div>
-                      <div className="w-full py-2 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-xs font-bold text-center shadow">
-                        {ctaText || 'Learn More'}
-                      </div>
-                    </div>
-                  )}
+                  <AdPlacementPreview
+                    ad={{
+                      title,
+                      description,
+                      mediaType,
+                      imageUrl,
+                      videoUrl,
+                      targetUrl,
+                      ctaText,
+                      badge,
+                      placement,
+                      durationSeconds,
+                      skipOffsetSeconds,
+                    }}
+                    interactive
+                  />
                 </div>
               </div>
             </div>
@@ -1389,6 +1405,76 @@ export default function AdminAdvertisementsPage() {
                 >
                   <span>{submitting ? 'Saving...' : isEditing ? 'Save & Update Ad' : 'Publish Advertisement'}</span>
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FULL PLACEMENT PREVIEW MODAL */}
+      {previewAd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-3xl rounded-3xl glass-panel border border-brandPurple/40 bg-[#11121d] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="p-5 border-b border-surfaceBorder flex items-center justify-between bg-surface/50 shrink-0">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-black text-white">{previewAd.title}</h3>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      previewAd.active
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-gray-700/50 text-gray-400 border border-gray-600'
+                    }`}
+                  >
+                    {previewAd.active ? 'Active' : 'Paused'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {PLACEMENT_LABELS[previewAd.placement]?.label || previewAd.placement} —{' '}
+                  {PLACEMENT_LABELS[previewAd.placement]?.desc || 'Live placement preview'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAd(null)}
+                className="text-gray-400 hover:text-white text-xs font-bold p-2 rounded-xl hover:bg-surfaceLight"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1 bg-black/40">
+              <AdPlacementPreview ad={previewAd} interactive />
+            </div>
+
+            <div className="p-4 border-t border-surfaceBorder bg-surface/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="text-[11px] text-gray-400 truncate max-w-sm">
+                Target URL:{' '}
+                <a href={previewAd.targetUrl} target="_blank" rel="noreferrer" className="text-brandPurple hover:underline">
+                  {previewAd.targetUrl}
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = previewAd;
+                    setPreviewAd(null);
+                    openEditModal(target);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-surfaceLight hover:bg-surfaceBorder text-white text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                  <span>Edit Campaign</span>
+                </button>
+                <Link
+                  href={(PLACEMENT_ROUTES[previewAd.placement] || { href: '/' }).href}
+                  target="_blank"
+                  className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-black text-white flex items-center gap-1.5 shadow transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>View Live at Placement Area</span>
+                </Link>
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { io, Socket } from 'socket.io-client';
 import { ExternalLink, X, Sparkles, Megaphone, Play, Volume2, VolumeX } from 'lucide-react';
 
 export type AdPlacementType =
@@ -38,54 +39,71 @@ export default function AdPlacement({ placement, className = '', onAdLoaded }: A
   const [ad, setAd] = useState<AdData | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [muted, setMuted] = useState(true);
-  const impressionSentRef = useRef(false);
+  const impressionSentRef = useRef<string | null>(null);
+
+  const loadAd = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/ads/public?placement=${placement}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
+        // Pick the newest active ad so newly created ads always appear immediately
+        const chosenAd: AdData = data.ads[0];
+        setAd(chosenAd);
+
+        if (placement === 'HEADER_TOP') {
+          const isDismissed = sessionStorage.getItem(`ad_dismissed_${placement}_${chosenAd.id}`) === 'true';
+          setDismissed(isDismissed);
+        } else {
+          setDismissed(false);
+        }
+
+        if (onAdLoaded) onAdLoaded(chosenAd);
+
+        // Log impression once per distinct ad ID
+        if (impressionSentRef.current !== chosenAd.id) {
+          impressionSentRef.current = chosenAd.id;
+          fetch('/api/ads/public', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: chosenAd.id, event: 'impression' }),
+          }).catch(() => {});
+        }
+      } else {
+        setAd(null);
+        setDismissed(false);
+        if (onAdLoaded) onAdLoaded(null);
+      }
+    } catch (err) {
+      console.warn('Ad fetch notice:', err);
+    }
+  }, [placement, onAdLoaded]);
 
   useEffect(() => {
-    // Check if dismissed in session for dismissible banners
-    if (placement === 'HEADER_TOP') {
-      const isDismissed = sessionStorage.getItem(`ad_dismissed_${placement}`);
-      if (isDismissed === 'true') {
-        setDismissed(true);
-        return;
-      }
-    }
-
-    let isMounted = true;
-    async function loadAd() {
-      try {
-        const res = await fetch(`/api/ads/public?placement=${placement}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (isMounted && data.success && data.ads && data.ads.length > 0) {
-          // Pick a random ad if multiple exist
-          const randomIndex = Math.floor(Math.random() * data.ads.length);
-          const chosenAd = data.ads[randomIndex];
-          setAd(chosenAd);
-          if (onAdLoaded) onAdLoaded(chosenAd);
-
-          // Log impression once
-          if (!impressionSentRef.current) {
-            impressionSentRef.current = true;
-            fetch('/api/ads/public', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: chosenAd.id, event: 'impression' }),
-            }).catch(() => {});
-          }
-        } else if (isMounted && onAdLoaded) {
-          onAdLoaded(null);
-        }
-      } catch (err) {
-        console.warn('Ad fetch notice:', err);
-      }
-    }
-
     loadAd();
 
-    return () => {
-      isMounted = false;
+    const handleAdsUpdated = (event: any) => {
+      const updatedPlacement = event?.detail?.placement || event?.placement;
+      if (!updatedPlacement || updatedPlacement === 'ALL' || updatedPlacement === placement) {
+        loadAd();
+      }
     };
-  }, [placement]);
+
+    window.addEventListener('ads_updated', handleAdsUpdated);
+
+    let socket: Socket | null = null;
+    try {
+      socket = io();
+      socket.on('ads_updated', handleAdsUpdated);
+    } catch {}
+
+    return () => {
+      window.removeEventListener('ads_updated', handleAdsUpdated);
+      if (socket) socket.disconnect();
+    };
+  }, [placement, loadAd]);
 
   const handleAdClick = (e: React.MouseEvent) => {
     if (!ad) return;
@@ -102,7 +120,9 @@ export default function AdPlacement({ placement, className = '', onAdLoaded }: A
     e.preventDefault();
     e.stopPropagation();
     setDismissed(true);
-    sessionStorage.setItem(`ad_dismissed_${placement}`, 'true');
+    if (placement === 'HEADER_TOP' && ad?.id) {
+      sessionStorage.setItem(`ad_dismissed_${placement}_${ad.id}`, 'true');
+    }
   };
 
   if (!ad || dismissed) return null;
