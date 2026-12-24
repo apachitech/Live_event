@@ -187,17 +187,19 @@ export default function VodsDirectoryPage() {
             </button>
           </div>
 
-          <button
-            onClick={() => {
-              setVodToEdit(null);
-              setCrudModalOpen(true);
-            }}
-            className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-black text-white flex items-center gap-1.5 shadow-md hover:scale-105 transition"
-            title="Launch VOD CRUD Modal"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span>VOD CRUD</span>
-          </button>
+          {user && (user.role === 'STREAMER' || user.role === 'AGENCY' || user.role === 'ADMIN') && (
+            <button
+              onClick={() => {
+                setVodToEdit(null);
+                setCrudModalOpen(true);
+              }}
+              className="btn-glow-purple px-4 py-2 rounded-xl text-xs font-black text-white flex items-center gap-1.5 shadow-md hover:scale-105 transition"
+              title="Launch VOD CRUD Modal"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+              <span>VOD CRUD</span>
+            </button>
+          )}
         </div>
       </div>
 

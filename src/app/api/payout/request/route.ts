@@ -3,10 +3,33 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { logChangeData } from '@/lib/audit';
 
+export async function GET() {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const payouts = await prisma.payout.findMany({
+      where: {
+        streamer: {
+          userId: session.userId,
+        },
+      },
+      orderBy: { requestedAt: 'desc' },
+      take: 50,
+    });
+
+    return NextResponse.json({ payouts }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const session = await getSession();
-    if (!session || session.role !== 'STREAMER') {
+    if (!session || (session.role !== 'STREAMER' && session.role !== 'ADMIN')) {
       return NextResponse.json({ error: 'Only verified streamers can request payouts' }, { status: 403 });
     }
 
@@ -75,8 +98,12 @@ export async function POST(req: Request) {
     }
 
     // Validate SasPay Mobile Money if selected
-    if (payoutMethod === 'SASPAY_MOBILE_MONEY' || payoutMethod === 'MOBILE_MONEY') {
-      const phone = payoutDetails?.phoneNumber || payoutDetails?.walletAddress || payoutDetails?.phone || '';
+    if (
+      payoutMethod === 'SASPAY_MOBILE_MONEY' ||
+      payoutMethod === 'MOBILE_MONEY' ||
+      String(payoutMethod || '').startsWith('MOBILE_MONEY_')
+    ) {
+      const phone = payoutDetails?.phoneNumber || payoutDetails?.walletAddress || payoutDetails?.accountEmail || payoutDetails?.phone || '';
       const cleanPhone = phone.replace(/\D/g, '');
       if (cleanPhone.length < 8) {
         return NextResponse.json({

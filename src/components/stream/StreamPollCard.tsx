@@ -180,6 +180,7 @@ export default function StreamPollCard({
                   )}
                   {!hasVoted && (
                     <button
+                      type="button"
                       disabled={isVoting}
                       className="btn-glow-purple px-3 py-1 rounded-lg text-[10px] font-bold text-white shadow"
                     >

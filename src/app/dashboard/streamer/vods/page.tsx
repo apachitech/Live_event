@@ -40,7 +40,7 @@ export default function StreamerVodsManagerPage() {
 
   const fetchMyVods = async () => {
     try {
-      const res = await fetch('/api/vod');
+      const res = await fetch('/api/vod?mine=true');
       const data = await res.json();
       if (data.vods) {
         setVods(data.vods);
@@ -101,6 +101,9 @@ export default function StreamerVodsManagerPage() {
       const res = await fetch(`/api/vod/${vodId}`, { method: 'DELETE' });
       if (res.ok) {
         setVods(vods.filter((v) => v.id !== vodId));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Failed to delete VOD');
       }
     } catch (err: any) {
       alert(err.message);

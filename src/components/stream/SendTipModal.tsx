@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Coins, X, MessageSquare, AlertCircle, Plus } from 'lucide-react';
+import { Coins, X, MessageSquare, AlertCircle, Plus, Lock } from 'lucide-react';
 
 interface SendTipModalProps {
   streamId: string;
@@ -29,6 +30,41 @@ export default function SendTipModal({
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
+
+  if (!user) {
+    const redirectPath = typeof window !== 'undefined' ? window.location.pathname : `/watch/${streamId}`;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+        <div className="relative w-full max-w-md rounded-2xl bg-surface border border-surfaceBorder p-6 shadow-2xl text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-tokenGold mx-auto flex items-center justify-center">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-white">Log In to Send Tips</h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Sign in to tip {streamerName} and appear live on screen.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(redirectPath)}`}
+              onClick={onClose}
+              className="btn-glow-gold w-full py-2.5 rounded-xl text-xs font-black text-black text-center"
+            >
+              Log In to Tip
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2 rounded-xl text-xs font-medium text-gray-400 hover:text-white transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const userBalance = user?.wallet?.balance ?? 0;
   const effectiveAmount = customAmount ? parseInt(customAmount, 10) || 0 : amount;

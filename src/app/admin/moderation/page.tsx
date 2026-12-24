@@ -7,6 +7,7 @@ import { Flag, ArrowLeft, Check, ShieldAlert, X } from 'lucide-react';
 export default function ModerationQueuePage() {
   const [flags, setFlags] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [actingFlagId, setActingFlagId] = useState<string | null>(null);
 
   const fetchFlags = async () => {
     try {
@@ -24,16 +25,24 @@ export default function ModerationQueuePage() {
   }, []);
 
   const handleAction = async (flagId: string, action: 'DISMISS' | 'WARN_USER' | 'REMOVE_CONTENT') => {
+    setActingFlagId(flagId);
     try {
       const res = await fetch('/api/admin/moderation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ flagId, action }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchFlags();
+      } else {
+        alert(data.error || 'Failed to apply moderation action');
       }
-    } catch {}
+    } catch (err: any) {
+      alert(err.message || 'Failed to apply moderation action');
+    } finally {
+      setActingFlagId(null);
+    }
   };
 
   return (
@@ -95,15 +104,17 @@ export default function ModerationQueuePage() {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => handleAction(f.id, 'DISMISS')}
-                            className="px-2.5 py-1 rounded-lg bg-surfaceLight hover:bg-surface text-gray-300 text-[11px] font-semibold transition"
+                            disabled={actingFlagId === f.id}
+                            className="px-2.5 py-1 rounded-lg bg-surfaceLight hover:bg-surface text-gray-300 text-[11px] font-semibold transition disabled:opacity-50"
                           >
-                            Dismiss
+                            {actingFlagId === f.id ? 'Working...' : 'Dismiss'}
                           </button>
                           <button
                             onClick={() => handleAction(f.id, 'REMOVE_CONTENT')}
-                            className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition"
+                            disabled={actingFlagId === f.id}
+                            className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition disabled:opacity-50"
                           >
-                            Action Flag
+                            {actingFlagId === f.id ? 'Working...' : 'Action Flag'}
                           </button>
                         </div>
                       )}

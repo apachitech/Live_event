@@ -71,8 +71,24 @@ function CryptoCheckoutContent() {
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(depositAddress);
+  const handleCopy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(depositAddress);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = depositAddress;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };

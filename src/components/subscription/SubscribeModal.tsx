@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Heart, Coins, X, Check, Star, Crown, Shield } from 'lucide-react';
+import { Heart, Coins, X, Check, Star, Crown, Shield, Lock } from 'lucide-react';
 
 interface SubscribeModalProps {
   streamerId: string;
@@ -53,6 +54,41 @@ export default function SubscribeModal({
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
+
+  if (!user) {
+    const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+        <div className="relative w-full max-w-md rounded-2xl bg-surface border border-surfaceBorder p-6 shadow-2xl text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-pink-500/20 text-pink-400 mx-auto flex items-center justify-center">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-white">Log In to Join Fan Club</h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Sign in to subscribe to {streamerName} and unlock VIP perks.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(redirectPath)}`}
+              onClick={onClose}
+              className="btn-glow-purple w-full py-2.5 rounded-xl text-xs font-black text-white text-center"
+            >
+              Log In to Subscribe
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2 rounded-xl text-xs font-medium text-gray-400 hover:text-white transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const currentTier = TIERS.find((t) => t.tier === selectedTier) || TIERS[1];
   const userBalance = user?.wallet?.balance ?? 0;

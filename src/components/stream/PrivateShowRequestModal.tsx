@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { Lock, Coins, X, Clock, AlertCircle } from 'lucide-react';
 
@@ -27,6 +28,41 @@ export default function PrivateShowRequestModal({
   const [c2cEnabled, setC2cEnabled] = useState(true);
 
   if (!isOpen) return null;
+
+  if (!user) {
+    const redirectPath = typeof window !== 'undefined' ? window.location.pathname : `/watch/${streamId}`;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+        <div className="relative w-full max-w-md rounded-2xl bg-surface border border-surfaceBorder p-6 shadow-2xl text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-brandPurple mx-auto flex items-center justify-center">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-white">Log In for 1:1 Private Show</h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Sign in to request an exclusive private session with {streamerName}.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(redirectPath)}`}
+              onClick={onClose}
+              className="btn-glow-purple w-full py-2.5 rounded-xl text-xs font-black text-white text-center"
+            >
+              Log In to Request Private
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2 rounded-xl text-xs font-medium text-gray-400 hover:text-white transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const userBalance = user?.wallet?.balance ?? 0;
   const minRequired = ratePerMin * 2;

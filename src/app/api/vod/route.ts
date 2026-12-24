@@ -9,12 +9,24 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const streamerId = searchParams.get('streamerId');
     const search = searchParams.get('q');
+    const mine = searchParams.get('mine') === 'true';
     const limit = Math.min(50, parseInt(searchParams.get('limit') || '20', 10));
 
-    const where: any = { isPublished: true };
+    const where: any = {};
 
-    if (streamerId) {
-      where.streamerId = streamerId;
+    if (mine) {
+      const session = await getSession();
+      if (!session) {
+        return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      }
+      if (session.role !== 'ADMIN') {
+        where.streamer = { userId: session.userId };
+      }
+    } else {
+      where.isPublished = true;
+      if (streamerId) {
+        where.streamerId = streamerId;
+      }
     }
 
     if (search) {
@@ -43,7 +55,7 @@ export async function GET(req: Request) {
       },
     });
 
-    return NextResponse.json({ vods });
+    return NextResponse.json({ vods }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -95,6 +107,7 @@ export async function POST(req: Request) {
       durationSeconds = 0,
       priceTokens = 0,
       sourceType = 'CLOUDINARY',
+      isPublished = true,
     } = await req.json();
 
     if (!title || !videoUrl) {
@@ -111,7 +124,7 @@ export async function POST(req: Request) {
         durationSeconds: Number(durationSeconds) || 0,
         priceTokens: Math.max(0, Number(priceTokens) || 0),
         sourceType,
-        isPublished: true,
+        isPublished: Boolean(isPublished),
       },
       include: {
         streamer: {

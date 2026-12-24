@@ -385,13 +385,21 @@ export default function SingleVodWatchPage() {
               </>
             )}
 
-            <button
-              onClick={() => setIsTipModalOpen(true)}
-              className="btn-glow-gold px-4 py-2.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5"
-            >
-              <Coins className="w-4 h-4" />
-              <span>Tip Broadcaster</span>
-            </button>
+            {vod.streamer?.streams?.length > 0 && (
+              <button
+                onClick={() => {
+                  if (!user) {
+                    router.push(`/login?redirect=${encodeURIComponent(`/vod/${vodId}`)}`);
+                    return;
+                  }
+                  setIsTipModalOpen(true);
+                }}
+                className="btn-glow-gold px-4 py-2.5 rounded-xl text-xs font-black text-black flex items-center gap-1.5"
+              >
+                <Coins className="w-4 h-4" />
+                <span>Tip Broadcaster</span>
+              </button>
+            )}
 
             {vod.streamer?.streams?.length > 0 && (
               <Link

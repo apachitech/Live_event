@@ -22,6 +22,15 @@ export async function GET(
                 avatarUrl: true,
               },
             },
+            streams: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                status: true,
+                title: true,
+              },
+            },
           },
         },
       },
@@ -65,11 +74,14 @@ export async function GET(
       videoUrl: isUnlocked ? vod.videoUrl : null,
     };
 
-    return NextResponse.json({
-      vod: sanitizedVod,
-      isUnlocked,
-      isOwner,
-    });
+    return NextResponse.json(
+      {
+        vod: sanitizedVod,
+        isUnlocked,
+        isOwner,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

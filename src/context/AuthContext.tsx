@@ -80,7 +80,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshUser,
         logout,
         isPurchaseModalOpen,
-        openPurchaseModal: () => setIsPurchaseModalOpen(true),
+        openPurchaseModal: () => {
+          if (!user) {
+            if (typeof window !== 'undefined') {
+              window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+            }
+            return;
+          }
+          setIsPurchaseModalOpen(true);
+        },
         closePurchaseModal: () => setIsPurchaseModalOpen(false),
         isAgeModalOpen,
         openAgeModal: () => setIsAgeModalOpen(true),

@@ -59,11 +59,12 @@ export default function StreamerPayoutsPage() {
   const canRequest = isKycVerified && earnedTokens >= minRequiredTokens && earnedTokens >= tokensToCashout;
 
   const fetchPayouts = async () => {
+    if (!user) return;
     try {
-      const res = await fetch('/api/admin/payouts');
+      const res = await fetch('/api/payout/request');
       const data = await res.json();
-      if (data.payouts) {
-        setPayouts(data.payouts.filter((p: any) => p.streamer?.user?.username === user?.username));
+      if (res.ok && data.payouts) {
+        setPayouts(data.payouts);
       }
     } catch {}
   };

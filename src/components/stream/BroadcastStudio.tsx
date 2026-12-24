@@ -773,10 +773,17 @@ export default function BroadcastStudio({
   };
 
   const fetchIngress = async () => {
-    if (!streamId) return;
+    if (!streamId) {
+      alert('Please wait for your studio room to initialize or click GO LIVE first.');
+      return;
+    }
     try {
       const res = await fetch(`/api/stream/${streamId}/ingress`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || 'Failed to fetch RTMP credentials');
+        return;
+      }
       if (data.ingress) {
         setIngressData(data.ingress);
         setShowObsDrawer(true);
@@ -786,8 +793,24 @@ export default function BroadcastStudio({
     }
   };
 
-  const copyToClipboard = (text: string, type: 'key' | 'url' | 'room') => {
-    navigator.clipboard.writeText(text);
+  const copyToClipboard = async (text: string, type: 'key' | 'url' | 'room') => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
     if (type === 'key') {
       setCopiedKey(true);
       setTimeout(() => setCopiedKey(false), 2000);
@@ -957,7 +980,7 @@ export default function BroadcastStudio({
                 </p>
                 <div className="flex items-center gap-2 pt-1">
                   <button
-                    onClick={() => setShowObsDrawer(true)}
+                    onClick={fetchIngress}
                     className="px-3.5 py-1.5 rounded-xl bg-brandPurple hover:bg-brandPurple/80 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-brandPurple/30"
                   >
                     <Key className="w-3.5 h-3.5" />
@@ -1304,35 +1327,19 @@ export default function BroadcastStudio({
               <span>Mirror {isMirrored ? '✓' : ''}</span>
             </button>
 
-            {/* Camera Filters Dropdown */}
-            <div className="shrink-0 relative">
-              <button
-                onClick={() => setShowFilterMenu(!showFilterMenu)}
-                className="px-3 py-2 rounded-xl bg-surfaceLight hover:bg-surfaceBorder border border-surfaceBorder text-gray-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition"
-              >
-                <Sliders className="w-3.5 h-3.5 text-brandPurple" />
-                <span>Filter: {selectedFilter}</span>
-              </button>
-
-              {showFilterMenu && (
-                <div className="absolute right-0 bottom-full mb-2 w-40 rounded-xl bg-surface border border-surfaceBorder shadow-2xl p-1 z-50 text-xs">
-                  {(['normal', 'vibrant', 'cyberpunk', 'noir'] as VideoFilter[]).map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => {
-                        setSelectedFilter(f);
-                        setShowFilterMenu(false);
-                      }}
-                      className={`w-full text-left px-3 py-1.5 rounded-lg capitalize transition ${
-                        selectedFilter === f ? 'bg-brandPurple text-white font-bold' : 'text-gray-300 hover:bg-surfaceLight'
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {/* Camera Filters Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowFilterMenu(!showFilterMenu)}
+              className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
+                showFilterMenu
+                  ? 'bg-brandPurple/20 border-brandPurple/50 text-white'
+                  : 'bg-surfaceLight hover:bg-surfaceBorder border-surfaceBorder text-gray-300 hover:text-white'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5 text-brandPurple" />
+              <span>Filter: {selectedFilter}</span>
+            </button>
 
             {/* Screen Proportions & Device Aspect Ratio Selector */}
             <div className="shrink-0 flex items-center p-0.5 rounded-xl bg-surfaceLight border border-surfaceBorder text-xs font-semibold">
@@ -1416,6 +1423,30 @@ export default function BroadcastStudio({
             )}
           </div>
         </div>
+
+        {/* Collapsible Camera Filter Chip Strip (outside overflow-x-auto to avoid clipping) */}
+        {showFilterMenu && (
+          <div className="mt-3 pt-3 border-t border-surfaceBorder/60 flex items-center gap-2 flex-wrap animate-fade-in">
+            <span className="text-[11px] font-bold text-gray-400">Camera Filter:</span>
+            {(['normal', 'vibrant', 'cyberpunk', 'noir'] as VideoFilter[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => {
+                  setSelectedFilter(f);
+                  setShowFilterMenu(false);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs capitalize transition border ${
+                  selectedFilter === f
+                    ? 'bg-brandPurple border-brandPurple text-white font-bold shadow'
+                    : 'bg-surfaceLight border-surfaceBorder text-gray-300 hover:bg-surfaceBorder hover:text-white'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Cloudinary & External Stream Configuration Card */}

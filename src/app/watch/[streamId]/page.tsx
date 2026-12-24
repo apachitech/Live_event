@@ -179,8 +179,13 @@ export default function WatchPage() {
   }, [streamId, user?.id]);
 
   const handleReportStream = async () => {
+    if (!user) {
+      window.location.href = `/login?redirect=${encodeURIComponent(`/watch/${streamId}`)}`;
+      return;
+    }
+
     const reason = prompt('Please specify why you are reporting this stream:');
-    if (!reason) return;
+    if (!reason || !reason.trim()) return;
 
     try {
       const res = await fetch('/api/admin/moderation', {
@@ -189,13 +194,18 @@ export default function WatchPage() {
         body: JSON.stringify({
           targetType: 'STREAM',
           targetId: streamId,
-          reason,
+          reason: reason.trim(),
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         alert('Thank you. This report has been submitted to platform moderators for review.');
+      } else {
+        alert(data.error || 'Failed to submit report.');
       }
-    } catch {}
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit report.');
+    }
   };
 
   const handleShare = () => {

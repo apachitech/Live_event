@@ -303,9 +303,12 @@ export default function StreamerStudioPage() {
           targetAmount: goalTarget,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         alert('Tip Goal Activated in Room!');
         setGoalLabel('');
+      } else {
+        alert(data.error || 'Failed to activate tip goal');
       }
     } catch (err: any) {
       alert(err.message);
@@ -325,11 +328,13 @@ export default function StreamerStudioPage() {
           description: menuDesc,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setTipMenuItems((prev) => [...prev, data.item]);
         setMenuLabel('');
         setMenuDesc('');
+      } else {
+        alert(data.error || 'Failed to add tip menu item');
       }
     } catch (e: any) {
       alert(e.message);
@@ -339,7 +344,7 @@ export default function StreamerStudioPage() {
   const handleAcceptPrivate = async () => {
     if (!stream || !incomingPrivate) return;
     try {
-      await fetch('/api/stream/private/request', {
+      const res = await fetch('/api/stream/private/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -350,6 +355,11 @@ export default function StreamerStudioPage() {
           sessionId: incomingPrivate.sessionId || incomingPrivate.requestId,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || 'Failed to accept private show request');
+        return;
+      }
       setIsPrivateActive(true);
       setIncomingPrivate(null);
     } catch (e: any) {
@@ -416,11 +426,16 @@ export default function StreamerStudioPage() {
   const handleEndPoll = async () => {
     if (!stream || !activePoll) return;
     try {
-      await fetch(`/api/stream/${stream.id}/polls`, {
+      const res = await fetch(`/api/stream/${stream.id}/polls`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pollId: activePoll.id }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || 'Failed to end poll');
+        return;
+      }
       socketRef.current?.emit('poll_closed', { streamId: stream.id, pollId: activePoll.id });
       setActivePoll(null);
     } catch (err: any) {
@@ -799,7 +814,10 @@ export default function StreamerStudioPage() {
                   streamId={stream.id}
                   poll={activePoll}
                   isStreamer={true}
-                  onPollClosed={handleEndPoll}
+                  onPollClosed={() => {
+                    socketRef.current?.emit('poll_closed', { streamId: stream.id, pollId: activePoll.id });
+                    setActivePoll(null);
+                  }}
                 />
                 <div className="flex justify-end">
                   <button

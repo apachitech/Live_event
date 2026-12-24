@@ -46,6 +46,14 @@ function AdminSettingsContent() {
     (initialTab as any) || 'branding'
   );
 
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const validTabs = ['branding', 'pricing', 'distribute', 'rules', 'payments'];
+    if (tabParam && validTabs.includes(tabParam)) {
+      setActiveTab(tabParam as 'branding' | 'pricing' | 'distribute' | 'rules' | 'payments');
+    }
+  }, [searchParams]);
+
   const { reloadConfig } = useSiteConfig();
 
   // Branding State
