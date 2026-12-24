@@ -416,7 +416,7 @@ export default function UserCampaignModal({ isOpen, onClose, onSuccess }: UserCa
                 onChange={(e: any) => setPlacement(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-surfaceLight border border-surfaceBorder text-white text-xs focus:outline-none focus:border-brandPurple"
               >
-                <option value="PRE_ROLL">📺 In-Player Pre-Roll Video Ad (Plays before live stream)</option>
+                <option value="PRE_ROLL">📺 In-Player Pre-Roll Video Ad (Plays before live streams &amp; free VODs)</option>
                 <option value="PLAYER_OVERLAY">🎦 Live Stream Lower-Third Player Overlay</option>
                 <option value="HEADER_TOP">📢 Top Platform Marquee Banner (Sticky header)</option>
                 <option value="STREAM_CHAT">💬 Pinned Live Stream Chat Sponsor Card</option>

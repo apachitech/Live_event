@@ -23,6 +23,10 @@ import {
   Edit,
   Trash2,
   X,
+  ExternalLink,
+  Volume2,
+  VolumeX,
+  FastForward,
 } from 'lucide-react';
 
 export default function SingleVodWatchPage() {
@@ -42,7 +46,20 @@ export default function SingleVodWatchPage() {
   const [isTipModalOpen, setIsTipModalOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
+  // Free VOD Pre-Roll Ad State
+  const [preRollChecking, setPreRollChecking] = useState(false);
+  const [preRollAd, setPreRollAd] = useState<any | null>(null);
+  const [preRollActive, setPreRollActive] = useState(false);
+  const [preRollTotalDuration, setPreRollTotalDuration] = useState(15);
+  const [preRollTimeLeft, setPreRollTimeLeft] = useState(0);
+  const [skipCountdown, setSkipCountdown] = useState(0);
+  const [canSkip, setCanSkip] = useState(false);
+  const [preRollMuted, setPreRollMuted] = useState(true);
+  const [preRollVideoError, setPreRollVideoError] = useState(false);
+  const [preRollAutoplayBlocked, setPreRollAutoplayBlocked] = useState(false);
+
   const videoRef = useRef<HTMLVideoElement>(null);
+  const preRollVideoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     if (!vodId) return;
@@ -62,9 +79,153 @@ export default function SingleVodWatchPage() {
       .finally(() => setLoading(false));
   }, [vodId]);
 
-  // Video playback initialization for unlocked VODs
+  // Fetch & rotate PRE_ROLL ad for all FREE VODs (priceTokens === 0)
   useEffect(() => {
-    if (!isUnlocked || !vod?.videoUrl) return;
+    if (!vod?.id || !isUnlocked) return;
+
+    if (vod.priceTokens > 0) {
+      setPreRollChecking(false);
+      setPreRollActive(false);
+      setPreRollAd(null);
+      return;
+    }
+
+    let cancelled = false;
+    setPreRollChecking(true);
+
+    fetch(`/api/ads/public?placement=PRE_ROLL&_t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
+          let chosenIdx = 0;
+          try {
+            const latestId = data.ads[0].id;
+            const prevLatestId = sessionStorage.getItem('vod_preroll_latest_id');
+            if (prevLatestId === latestId) {
+              const savedIdx = parseInt(sessionStorage.getItem('vod_preroll_idx') || '0', 10);
+              chosenIdx = Number.isNaN(savedIdx) ? 0 : savedIdx % data.ads.length;
+            }
+            sessionStorage.setItem('vod_preroll_latest_id', latestId);
+            sessionStorage.setItem('vod_preroll_idx', String((chosenIdx + 1) % data.ads.length));
+          } catch {}
+
+          const chosen = data.ads[chosenIdx];
+          const duration = Math.max(5, Number(chosen.durationSeconds) || 15);
+          const skipOffset =
+            chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null
+              ? Math.max(0, Number(chosen.skipOffsetSeconds))
+              : 5;
+
+          setPreRollAd(chosen);
+          setPreRollTotalDuration(duration);
+          setPreRollTimeLeft(duration);
+          setSkipCountdown(skipOffset);
+          setCanSkip(skipOffset === 0);
+          setPreRollVideoError(false);
+          setPreRollAutoplayBlocked(false);
+          setPreRollActive(true);
+
+          fetch('/api/ads/public', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: chosen.id, event: 'impression' }),
+          }).catch(() => {});
+        } else {
+          setPreRollAd(null);
+          setPreRollActive(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreRollAd(null);
+          setPreRollActive(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPreRollChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [vod?.id, vod?.priceTokens, isUnlocked]);
+
+  // Initialize PRE_ROLL video playback (HLS .m3u8 + MP4/WebM)
+  useEffect(() => {
+    if (!preRollActive || !preRollAd || preRollAd.mediaType !== 'VIDEO' || !preRollAd.videoUrl || preRollVideoError) {
+      return;
+    }
+
+    const video = preRollVideoRef.current;
+    if (!video) return;
+
+    let hls: Hls | null = null;
+    const isHls = preRollAd.videoUrl.includes('.m3u8');
+
+    const tryPlay = () => {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => setPreRollAutoplayBlocked(true));
+      }
+    };
+
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.loadSource(preRollAd.videoUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = preRollAd.videoUrl;
+            tryPlay();
+          } else {
+            setPreRollVideoError(true);
+          }
+        }
+      });
+    } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = preRollAd.videoUrl;
+      video.addEventListener('loadedmetadata', tryPlay, { once: true });
+      if (video.readyState >= 1) tryPlay();
+    } else {
+      video.src = preRollAd.videoUrl;
+      tryPlay();
+    }
+
+    return () => {
+      if (hls) hls.destroy();
+    };
+  }, [preRollActive, preRollAd, preRollVideoError]);
+
+  // Countdown timer for PRE_ROLL ad & Skip button
+  useEffect(() => {
+    if (!preRollActive || preRollAutoplayBlocked) return;
+
+    const interval = setInterval(() => {
+      setPreRollTimeLeft((prev) => {
+        if (prev <= 1) {
+          setPreRollActive(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+      setSkipCountdown((prev) => {
+        if (prev <= 1) {
+          setCanSkip(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [preRollActive, preRollAutoplayBlocked]);
+
+  // Video playback initialization for unlocked VODs (waits for free VOD pre-roll ad to complete)
+  useEffect(() => {
+    if (!isUnlocked || !vod?.videoUrl || preRollChecking || preRollActive) return;
 
     const video = videoRef.current;
     if (!video) return;
@@ -98,7 +259,7 @@ export default function SingleVodWatchPage() {
     return () => {
       if (hls) hls.destroy();
     };
-  }, [isUnlocked, vod]);
+  }, [isUnlocked, vod, preRollChecking, preRollActive]);
 
   const handleUnlock = async () => {
     if (!user) {
@@ -218,16 +379,156 @@ export default function SingleVodWatchPage() {
       {/* Video Surface or Paywall Card */}
       <div className="relative aspect-video rounded-2xl bg-black border border-surfaceBorder overflow-hidden shadow-2xl flex items-center justify-center">
         {isUnlocked ? (
-          <video
-            ref={videoRef}
-            controls
-            playsInline
-            // @ts-ignore
-            webkit-playsinline="true"
-            x5-playsinline="true"
-            controlsList="nodownload"
-            className="w-full h-full object-cover"
-          />
+          <>
+            <video
+              ref={videoRef}
+              controls={!preRollActive && !preRollChecking}
+              playsInline
+              // @ts-ignore
+              webkit-playsinline="true"
+              x5-playsinline="true"
+              controlsList="nodownload"
+              className="w-full h-full object-cover"
+            />
+
+            {/* Brief Loading Overlay while checking Free VOD Pre-Roll Ad */}
+            {preRollChecking && vod.priceTokens === 0 && (
+              <div className="absolute inset-0 z-30 bg-black flex flex-col items-center justify-center gap-3">
+                <div className="w-9 h-9 border-4 border-brandPurple border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs text-gray-300 font-semibold">Preparing free video replay...</span>
+              </div>
+            )}
+
+            {/* Pre-Roll Advertisement Player Layer (All Free VODs) */}
+            {preRollActive && preRollAd && (
+              <div className="absolute inset-0 z-40 bg-black flex items-center justify-center animate-in fade-in duration-300">
+                {preRollAd.mediaType === 'VIDEO' && preRollAd.videoUrl && !preRollVideoError ? (
+                  <video
+                    ref={preRollVideoRef}
+                    autoPlay
+                    playsInline
+                    // @ts-ignore
+                    webkit-playsinline="true"
+                    muted={preRollMuted}
+                    poster={preRollAd.imageUrl || undefined}
+                    onEnded={() => setPreRollActive(false)}
+                    onError={() => setPreRollVideoError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={preRollAd.imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800'}
+                    alt={preRollAd.title}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+
+                <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/80 pointer-events-none" />
+
+                {/* Top Bar */}
+                <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-50">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-yellow-500/95 text-black text-[10px] font-black uppercase tracking-wider shadow">
+                      {preRollAd.badge || 'AD'} • {preRollTimeLeft}s
+                    </span>
+                    <span className="hidden sm:inline-block shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+                      Free VOD Ad
+                    </span>
+                    <span className="text-xs font-bold text-white drop-shadow truncate max-w-[220px]">
+                      {preRollAd.title}
+                    </span>
+                  </div>
+                  <a
+                    href={preRollAd.targetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      fetch('/api/ads/public', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: preRollAd.id, event: 'click' }),
+                      }).catch(() => {});
+                    }}
+                    className="shrink-0 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-black text-xs font-black flex items-center gap-1.5 shadow-lg transition hover:scale-105"
+                  >
+                    <span>{preRollAd.ctaText || 'Learn More'}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+
+                {/* Centered Tap-to-Play Overlay if Browser Blocked Autoplay */}
+                {preRollAutoplayBlocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreRollAutoplayBlocked(false);
+                      preRollVideoRef.current?.play().catch(() => {});
+                    }}
+                    className="relative z-50 btn-glow-purple px-6 py-3 rounded-2xl text-xs sm:text-sm font-black text-white flex items-center gap-2 shadow-2xl hover:scale-105 transition"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Play Ad &amp; Continue to Free VOD</span>
+                  </button>
+                )}
+
+                {/* Bottom Controls & Skip Button */}
+                <div className="absolute bottom-4 left-4 right-4 z-50 flex items-center justify-between gap-2">
+                  {preRollAd.mediaType === 'VIDEO' && !preRollVideoError ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextMuted = !preRollMuted;
+                        setPreRollMuted(nextMuted);
+                        if (preRollVideoRef.current) {
+                          preRollVideoRef.current.muted = nextMuted;
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black text-white text-xs font-bold border border-white/20 backdrop-blur-md flex items-center gap-1.5 transition"
+                    >
+                      {preRollMuted ? (
+                        <>
+                          <VolumeX className="w-3.5 h-3.5 text-pink-400" />
+                          <span>Unmute</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Mute</span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <div />
+                  )}
+
+                  {canSkip ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreRollActive(false)}
+                      className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-brandPurple to-brandPink text-white text-xs font-black flex items-center gap-1.5 shadow-lg hover:scale-105 transition animate-pulse"
+                    >
+                      <span>Skip Ad</span>
+                      <FastForward className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <div className="px-3 py-1.5 rounded-xl bg-black/75 text-gray-200 text-xs font-bold border border-white/15 backdrop-blur-md">
+                      Skip Ad in {skipCountdown}s
+                    </div>
+                  )}
+                </div>
+
+                {/* Progress Bar */}
+                <div className="absolute bottom-0 inset-x-0 h-1 bg-white/15 z-50">
+                  <div
+                    className="h-full bg-gradient-to-r from-yellow-400 to-brandPink transition-all duration-1000 ease-linear"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, ((preRollTotalDuration - preRollTimeLeft) / Math.max(1, preRollTotalDuration)) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           /* Paywall Card */
           <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-4">
@@ -338,12 +639,19 @@ export default function SingleVodWatchPage() {
                 <Clock className="w-3.5 h-3.5" />
                 <span>Recorded {new Date(vod.createdAt).toLocaleDateString()}</span>
               </span>
-              {vod.priceTokens > 0 && (
+              {vod.priceTokens > 0 ? (
                 <>
                   <span>•</span>
                   <span className="text-tokenGold font-bold flex items-center gap-1">
                     <Coins className="w-3.5 h-3.5" />
                     <span>{vod.priceTokens} Tokens PPV</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>•</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold text-[10px]">
+                    Free • Ad-Supported
                   </span>
                 </>
               )}

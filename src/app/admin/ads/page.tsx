@@ -72,7 +72,7 @@ export interface Advertisement {
 const PLACEMENT_LABELS: Record<AdPlacementType, { label: string; desc: string; icon: any }> = {
   PRE_ROLL: {
     label: 'In-Player Pre-Roll Video',
-    desc: 'Plays before the live broadcast begins with countdown & skip timer',
+    desc: 'Plays before live broadcasts & all free VOD replays with countdown & skip timer',
     icon: Tv,
   },
   PLAYER_OVERLAY: {
@@ -120,7 +120,7 @@ const PLACEMENT_ROUTES: Record<AdPlacementType, { href: string; areaLabel: strin
   WATCH: { href: '/', areaLabel: 'Watch Room (/watch/...)' },
   STREAM_CHAT: { href: '/', areaLabel: 'Stream Chat (/watch/...)' },
   PLAYER_OVERLAY: { href: '/', areaLabel: 'Video Player Overlay (/watch/...)' },
-  PRE_ROLL: { href: '/', areaLabel: 'Video Pre-Roll (/watch/...)' },
+  PRE_ROLL: { href: '/vods', areaLabel: 'Live Streams & Free VODs (/vods)' },
 };
 
 export default function AdminAdvertisementsPage() {
@@ -1194,7 +1194,7 @@ export default function AdminAdvertisementsPage() {
                     onChange={(e: any) => setPlacement(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-surfaceLight border border-surfaceBorder text-white text-xs focus:outline-none focus:border-brandPurple"
                   >
-                    <option value="PRE_ROLL">📺 In-Player Pre-Roll Video Ad (Plays before live stream)</option>
+                    <option value="PRE_ROLL">📺 In-Player Pre-Roll Video Ad (Plays before live streams &amp; free VODs)</option>
                     <option value="PLAYER_OVERLAY">🎦 Live Stream Lower-Third Player Overlay</option>
                     <option value="HEADER_TOP">📢 Top Platform Marquee Banner (Dismissible header bar)</option>
                     <option value="STREAM_CHAT">💬 Pinned Live Stream Chat Card</option>

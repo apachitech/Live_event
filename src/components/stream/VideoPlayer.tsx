@@ -63,6 +63,7 @@ export default function VideoPlayer({
   const [preRollTimeLeft, setPreRollTimeLeft] = useState(15);
   const [skipCountdown, setSkipCountdown] = useState(5);
   const [canSkip, setCanSkip] = useState(false);
+  const [preRollVideoError, setPreRollVideoError] = useState(false);
   const preRollVideoRef = useRef<HTMLVideoElement>(null);
 
   const [overlayAd, setOverlayAd] = useState<any | null>(null);
@@ -77,6 +78,7 @@ export default function VideoPlayer({
           if (data.success && Array.isArray(data.ads) && data.ads.length > 0) {
             const chosen = data.ads[0];
             setPreRollAd(chosen);
+            setPreRollVideoError(false);
             setPreRollActive(true);
             const duration = chosen.durationSeconds || 15;
             const skipOffset = chosen.skipOffsetSeconds !== undefined && chosen.skipOffsetSeconds !== null ? chosen.skipOffsetSeconds : 5;
@@ -135,6 +137,51 @@ export default function VideoPlayer({
       window.removeEventListener('ads_updated', handleAdsUpdated);
     };
   }, [streamId]);
+
+  // Initialize Pre-Roll Video (HLS .m3u8 + MP4/WebM)
+  useEffect(() => {
+    if (!preRollActive || !preRollAd || preRollAd.mediaType !== 'VIDEO' || !preRollAd.videoUrl || preRollVideoError) {
+      return;
+    }
+
+    const video = preRollVideoRef.current;
+    if (!video) return;
+
+    let hls: Hls | null = null;
+    const isHls = preRollAd.videoUrl.includes('.m3u8');
+
+    const tryPlay = () => {
+      video.play().catch(() => {});
+    };
+
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.loadSource(preRollAd.videoUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = preRollAd.videoUrl;
+            tryPlay();
+          } else {
+            setPreRollVideoError(true);
+          }
+        }
+      });
+    } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = preRollAd.videoUrl;
+      video.addEventListener('loadedmetadata', tryPlay, { once: true });
+      if (video.readyState >= 1) tryPlay();
+    } else {
+      video.src = preRollAd.videoUrl;
+      tryPlay();
+    }
+
+    return () => {
+      if (hls) hls.destroy();
+    };
+  }, [preRollActive, preRollAd, preRollVideoError]);
 
   // Pre-roll countdown timer
   useEffect(() => {
@@ -1033,21 +1080,22 @@ export default function VideoPlayer({
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-0 z-40 bg-black flex items-center justify-center animate-in fade-in duration-300"
           >
-            {preRollAd.mediaType === 'VIDEO' && preRollAd.videoUrl ? (
+            {preRollAd.mediaType === 'VIDEO' && preRollAd.videoUrl && !preRollVideoError ? (
               <video
                 ref={preRollVideoRef}
-                src={preRollAd.videoUrl}
                 autoPlay
                 playsInline
                 // @ts-ignore
                 webkit-playsinline="true"
                 muted={muted}
+                poster={preRollAd.imageUrl || undefined}
                 onEnded={() => setPreRollActive(false)}
+                onError={() => setPreRollVideoError(true)}
                 className="w-full h-full object-cover"
               />
             ) : (
               <img
-                src={preRollAd.imageUrl}
+                src={preRollAd.imageUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800'}
                 alt={preRollAd.title}
                 className="w-full h-full object-cover"
               />
